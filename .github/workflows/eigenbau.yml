@@ -3,7 +3,8 @@
 # Umgang mit den Garmin-Zugangsdaten (Actions Secrets GARMIN_USERNAME und GARMIN_PASSWORD):
 # - Nur der Schritt "Gerätedateien laden" bekommt sie, und nur bis zur Anmeldung.
 # - Das Token wird am Ende dieses Schritts gelöscht, auch bei Fehlern. Danach läuft erst Code aus dem Repo.
-# - Kein Cache und keine Artefakte: Gerätedateien, SDK und Token verlassen den Runner nicht.
+# - Kein Cache. Als Artefakt gibt es nur Simulator-Bilder und Protokolle: Gerätedateien, SDK und Token
+#   verlassen den Runner nicht.
 # - Kein Start durch Pull Requests. Fremde Aktionen und das Anmelde-Tool sind auf feste Commits gepinnt.
 name: Eigenbau
 
@@ -17,6 +18,7 @@ on:
       - "edition/**"
       - "manifest-eigen.xml"
       - "*.jungle"
+      - "tools/eigen_sim.sh"
 
 permissions:
   contents: read
@@ -93,6 +95,37 @@ jobs:
             "$SDK_BIN/monkeyc" -f "$e.jungle" -d fr965 -o "bin/$e-fr965.prg" -y "$key" -w || fehler=1
             echo "::endgroup::"
           done
-          rm -f "$key"
-          ls -l bin
+          # Store-Paket (.iq) nur zur Probe; mit dem Wegwerf-Schlüssel ist es nicht zum Hochladen da.
+          "$SDK_BIN/monkeyc" -e -r -f eigen.jungle -o bin/probe.iq -y "$key" -w || fehler=1
+          ls -l bin/*.prg bin/*.iq
+          echo "SKIMATE_KEY=$key" >> "$GITHUB_ENV"
+          echo "MONKEYC=$SDK_BIN/monkeyc" >> "$GITHUB_ENV"
+          echo "$SDK_BIN" >> "$GITHUB_PATH"
           exit "$fehler"
+
+      - name: Simulator vorbereiten
+        if: steps.secrets.outputs.da == 'true'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends libwebkit2gtk-4.1-0 libsecret-1-0 xvfb imagemagick >/dev/null
+          pip install -q --break-system-packages opencv-python-headless numpy
+
+      - name: Tests im Simulator
+        if: steps.secrets.outputs.da == 'true'
+        run: xvfb-run -a -s "-screen 0 1280x1024x24" tools/eigen_sim.sh tests
+
+      - name: Bilder im Simulator
+        if: ${{ !cancelled() && steps.secrets.outputs.da == 'true' }}
+        continue-on-error: true
+        run: xvfb-run -a -s "-screen 0 1280x1024x24" tools/eigen_sim.sh bilder
+
+      - name: Bilder ablegen
+        if: ${{ !cancelled() && steps.secrets.outputs.da == 'true' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: simulator
+          path: |
+            sim/*.png
+            sim/*.log
+            sim/roh/*.png
+          retention-days: 7
