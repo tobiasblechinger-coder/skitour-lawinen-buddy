@@ -76,14 +76,32 @@ module Fein {
         var key = lv + "_" + ty + "_" + tx;
         if (gHere != null && key.equals(gHereKey)) { return gHere; }
         if (gTiles[key] != null) { return gTiles[key]; }
-        var id = FeinDaten.id(lv, ty, tx);
+        var b = bytes(lv, ty, tx, T * T);
+        if (b != null) { gTiles[key] = b as ByteArray; }
+        return b;
+    }
+
+    // Kachel aus der App laden, null wenn es sie nicht gibt.
+    function bytes(stufe as Number, ty as Number, tx as Number, size as Number) as ByteArray? {
+        var id = FeinDaten.id(stufe, ty, tx);
         if (id == null) { return null; }
         var b = StringUtil.convertEncodedString(Application.loadResource(id as ResourceId) as String, {
             :fromRepresentation => StringUtil.REPRESENTATION_STRING_PLAIN_TEXT,
             :toRepresentation => StringUtil.REPRESENTATION_BYTE_ARRAY }) as ByteArray;
-        if (b.size() != T * T) { return null; }
-        gTiles[key] = b;
-        return b;
+        return b.size() == size ? b : null;
+    }
+
+    // Farbe eines Feldes wie in row(), 0 = schwarzer Grund (auch ohne Daten). cache: Kacheln des Aufrufers.
+    function codeAt(cache as Dictionary<String, ByteArray>, lv as Number, i as Number, j as Number) as Number {
+        if (i < 0 || j < 0) { return 0; }
+        var key = lv + "_" + (j / T) + "_" + (i / T);
+        if (cache[key] == null) {
+            var b = bytes(lv, j / T, i / T, T * T);
+            if (b == null) { return 0; }
+            cache[key] = b as ByteArray;
+        }
+        var c = lut()[((cache[key] as ByteArray)[(j % T) * T + i % T] as Number) - 35] as Number;
+        return c == 9 ? 0 : c;
     }
 
     function stop() as Void {

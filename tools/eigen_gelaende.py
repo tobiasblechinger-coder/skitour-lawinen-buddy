@@ -13,6 +13,8 @@ leer ("keine Daten"), nur für den Auslauf von dort zählen die Höhen aus dem C
 Gitter: x = (lon - lon0) * kx, y = (lat - lat0) * ky, Felder ab der Südwestecke. Stufen 10, 20, 40 m; ab 20 m zählt das
 steilste der vier Felder, eine Lücke bleibt eine Lücke. Kacheln 80 x 80 Felder (unter 8 KB, sonst warnt monkeyc), Zeilen Süd->Nord.
 Zeichen = 35 + Wert: 0..60 Neigung (mehr = 60), 61..90 Neigung 0..29 im Auslauf, 91 keine Daten.
+Höhen (Stufen 5, 6, 7) für Höhenlinien und Exposition: Mittel über 20, 40, 80 m, Kacheln 60 x 60, je Feld zwei Zeichen
+35 + (Höhe+1) / 90 und 35 + (Höhe+1) % 90, 0 = keine Daten.
 """
 import gzip
 import json
@@ -25,6 +27,7 @@ GEBIET = "leutasch"
 LAT0, LON0, NX, NY = 47.31, 10.985, 20, 16   # Südwestecke, Größe in km
 STEP, T, LEVELS = 10, 80, 3
 KM = 1000 // STEP
+TH, STUFE_H = 60, 5
 PAD = 60                                     # Rand in Feldern für den Auslauf
 STAND = "20250915"
 BEV = "https://data.bev.gv.at/download/ALS/DTM/" + STAND + "/ALS_DTM_CRS3035RES50000mN%dE%d.tif"
@@ -172,6 +175,18 @@ def rechne(cache):
                 k = f[ty * T:(ty + 1) * T, tx * T:(tx + 1) * T]
                 if (k != NODATA).any():
                     kacheln["%d_%d_%d" % (lv, ty, tx)] = (k + 35).astype("u1").tobytes().decode("ascii")
+    hoehe = laser[innen]
+    for lv in range(LEVELS):
+        a = hoehe[:hoehe.shape[0] // 2 * 2, :hoehe.shape[1] // 2 * 2]
+        hoehe = a.reshape(a.shape[0] // 2, 2, a.shape[1] // 2, 2).mean(axis=(1, 3))   # eine Lücke bleibt eine Lücke
+        q = np.where(np.isnan(hoehe), 0, np.rint(np.nan_to_num(hoehe)) + 1).astype(int)
+        ny, nx = -(-q.shape[0] // TH), -(-q.shape[1] // TH)
+        q = np.pad(q, ((0, ny * TH - q.shape[0]), (0, nx * TH - q.shape[1])))
+        for ty in range(ny):
+            for tx in range(nx):
+                k = q[ty * TH:(ty + 1) * TH, tx * TH:(tx + 1) * TH]
+                if k.any():
+                    kacheln["%d_%d_%d" % (STUFE_H + lv, ty, tx)] = (np.stack([k // 90, k % 90], -1) + 35).astype("u1").tobytes().decode("ascii")
     kopf = {"lat0": LAT0, "lon0": LON0, "kx": round(KX, 3), "ky": round(KY, 3), "nx": NX, "ny": NY, "stand": STAND,
             "quelle": "ALS DTM, © BEV, CC BY 4.0, bearbeitet; Auslauf jenseits der Grenze: Copernicus DEM GLO-30"}
     os.makedirs(os.path.join(HIER, "gelaende"), exist_ok=True)

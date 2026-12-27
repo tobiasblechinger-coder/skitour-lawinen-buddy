@@ -5,4 +5,6 @@
     <string id="Zoom200">200 m</string>
     <string id="Zoom500">500 m</string>
     <string id="Zoom1000">1000 m</string>
+    <string id="LinesTitle">Höhenlinien (nur Leutasch)</string>
+    <string id="TrackTitle">Eigene Spur</string>
 </strings>

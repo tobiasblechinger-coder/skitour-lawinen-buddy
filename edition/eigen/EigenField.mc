@@ -10,6 +10,7 @@ import Toybox.WatchUi;
 class EigenField extends SkimateField {
 
     const SOURCE_S = 6;     // so lange stehen die Quellen unten: nach dem Start-Hinweis und wenn sich eine ändert
+    const FLAT_DEG = 5;     // darunter keine Exposition
     const REFETCH_M = 60.0; // feines Raster früher holen als sonst (90 m), damit die Karte im Gehen nicht aussetzt
 
     var mZoom as Number = 200;         // gewünschter Kartenradius
@@ -21,6 +22,8 @@ class EigenField extends SkimateField {
     var mTurns as Number = 0;          // so oft hintereinander lag die Messung weit daneben (Kehre)
     var mSource as String = "";        // zuletzt gezeigte Quellen
     var mSourceTick as Number = -1000;
+    var mLines as Boolean = true;      // Einstellung: Höhenlinien
+    var mLinesWait as Number = 0;
     var mNote as String = "";          // kurzer Hinweis im Kopf der Karte
     var mNoteTick as Number = -1000;
 
@@ -33,6 +36,8 @@ class EigenField extends SkimateField {
         SkimateField.loadSettings();
         var z = Application.Properties.getValue("zoomStart");
         if (z instanceof Number && EigenMap.ZOOMS.indexOf(z) >= 0) { mZoom = z; }
+        var l = Application.Properties.getValue("linesOn");
+        if (l instanceof Boolean) { mLines = l; }
     }
 
     function zoomNext() as Void {
@@ -51,6 +56,13 @@ class EigenField extends SkimateField {
         mHead = h;
         var ll = mHere as Array;
         Fein.step(mZoom, ll[0] as Double, ll[1] as Double);
+        if (mLines && Fein.here(ll[0] as Double, ll[1] as Double) != null) {
+            mLinesWait += 1;
+            if (!Fein.busy() || mLinesWait > 2) { // Rechenlast verteilen: möglichst nicht in derselben Sekunde wie die Flächen
+                mLinesWait = 0;
+                Linien.step(mZoom, ll[0] as Double, ll[1] as Double);
+            }
+        }
         if (!Fein.busy() && !fein()) { EigenMap.step(mGrid, mZoom, ll[0] as Double, ll[1] as Double); }
         if (mGrid != null && !mFetching && !mTerrFetching && !mTerrFailed && mTick - mTerrLastTry >= TERRAIN_MIN_GAP_S
                 && Terrain.distance(mGrid as Array, ll[0] as Double, ll[1] as Double) > REFETCH_M) {
@@ -67,8 +79,13 @@ class EigenField extends SkimateField {
     function slopeHints() as Void {
         if (mFix && mLL != null && !mDemo && DEBUG_CASE == 0) {
             var s = Fein.here((mLL as Array)[0] as Double, (mLL as Array)[1] as Double);
-            if (s != null) { mSlopeHere = s; }
+            if (s != null) {
+                mSlopeHere = s;
+                var a = Linien.aspect((mLL as Array)[0] as Double, (mLL as Array)[1] as Double);
+                if (a != null) { mAspect = a; }
+            }
         }
+        if (mSlopeHere != null && mSlopeHere < FLAT_DEG) { mAspect = -1; } // fast eben: Richtung ohne Aussage
         mSlopeAhead = mSlopeHere;
         SkimateField.slopeHints();
     }
@@ -149,32 +166,68 @@ class EigenField extends SkimateField {
         Draw.gLight = false;
         Sicht.set(dc, range, mHead, false);
         var any = mFeinMap ? Fein.draw(dc, mHere as Array) : EigenMap.draw(dc, range, mHere as Array, mHead);
+        if (mFeinMap && mLines && Linien.ready(range)) { Linien.draw(dc, mHere as Array); }
         Sicht.overlay(dc, mHead, !any);
         drawTop(dc, warning(range), fg);
         drawSource(dc, range, fg);
     }
 
-    // Kopf: Neigung hier und Gefahrenstufe, dazu nur bei Bedarf eine Warnung.
+    // Nennt der Bericht bei einem Lawinenproblem diese Exposition und Höhe? Rund um die Höhengrenze lieber ja, wie bei der Stufe.
+    // Nein heißt nur „nicht genannt“, nie „unkritisch“.
+    function named(alt as Number) as Boolean {
+        if (mBulletin == null || mAspect < 0) { return false; }
+        var ps = (mBulletin as Dictionary)["p"];
+        if (!(ps instanceof Array)) { return false; }
+        for (var i = 0; i < ps.size(); i++) {
+            var p = ps[i] as Dictionary;
+            if ("xx".equals(p["t"]) || ((p["a"] as Number) & (1 << mAspect)) == 0) { continue; } // xx: Dienst nennt kein Problem
+            var lb = Bulletin.boundM(p["lb"], mTreeline);
+            var ub = Bulletin.boundM(p["ub"], mTreeline);
+            if ((lb == null || alt >= lb - Bulletin.near(p["lb"])) && (ub == null || alt < ub + Bulletin.near(p["ub"]))) { return true; }
+        }
+        return false;
+    }
+
+    // Kopf: Neigung und Exposition hier, Gefahrenstufe, nur bei Bedarf eine Warnung (dann ohne Exposition: Platz).
+    // Farbige Exposition = im Bericht genannt. Ohne Bericht ausschreiben: ein Strich allein wirkt wie „keine Gefahr“.
     function drawTop(dc as Graphics.Dc, warn as String?, fg as Number) as Void {
         var h = dc.getHeight();
         var y = h * 15 / 100;
         var tile = h * 85 / 1000;
         var gap = tile / 3;
         var font = Horizon.font(Horizon.F_NAME);
-        var small = Horizon.font(warn != null ? Horizon.F_LABEL : Horizon.F_BOLD);
+        var bold = Horizon.font(Horizon.F_BOLD);
+        var small = Horizon.font(Horizon.F_LABEL);
         var txt = mSlopeHere == null ? "--" : (mSlopeHere as Number).format("%d") + "°";
-        // Ohne Bericht ausschreiben: ein Strich allein wirkt wie „keine Gefahr“.
+        var asp = (warn != null || mAspect < 0 || mAspect > 7) ? "" : ["N", "NO", "O", "SO", "S", "SW", "W", "NW"][mAspect] as String;
+        var chip = asp.length() > 0 && (named(mAlt) || (altOff() && named(mAlt - mAltErr)));
         var name = warn != null ? warn as String : (mBulletin == null ? "Kein Bericht" : "");
+        var level = mBulletin != null || asp.length() == 0;
         var tw = dc.getTextWidthInPixels(txt, font);
-        var tot = tw + gap + tile + (name.length() > 0 ? gap / 2 + dc.getTextWidthInPixels(name, small) : 0);
+        var aw = asp.length() == 0 ? 0 : gap + dc.getTextWidthInPixels(asp, bold) + (chip ? gap : 0);
+        var tot = tw + aw + (level ? gap + tile : 0) + (name.length() > 0 ? gap * 2 / 3 + dc.getTextWidthInPixels(name, small) : 0);
         var ph = dc.getFontHeight(font) * 95 / 100;
         var x = (dc.getWidth() - tot) / 2;
         dc.setColor(Graphics.COLOR_BLACK, Graphics.COLOR_TRANSPARENT);
         dc.fillRoundedRectangle(x - ph / 3, y - ph / 2, tot + ph * 2 / 3, ph, ph / 2);
-        Draw.levelTile(dc, x + tw + gap, y - tile / 2, tile, mLevel, Horizon.font(Horizon.F_WORD));
         dc.setColor(fg, Graphics.COLOR_TRANSPARENT);
         Draw.text(dc, "wert", x, y, font, txt, Graphics.TEXT_JUSTIFY_LEFT);
-        Draw.text(dc, "stufe", x + tw + gap + tile + gap / 2, y, small, name, Graphics.TEXT_JUSTIFY_LEFT);
+        x += tw;
+        if (aw > 0) {
+            if (chip) {
+                dc.setColor(Draw.levelColor(mLevel), Graphics.COLOR_TRANSPARENT);
+                dc.fillRoundedRectangle(x + gap, y - tile / 2, aw - gap, tile, tile / 6);
+                dc.setColor(mLevel == 5 ? Graphics.COLOR_WHITE : Graphics.COLOR_BLACK, Graphics.COLOR_TRANSPARENT);
+            }
+            Draw.text(dc, "expo", x + gap + (chip ? gap / 2 : 0), y, bold, asp, Graphics.TEXT_JUSTIFY_LEFT);
+            x += aw;
+        }
+        if (level) {
+            Draw.levelTile(dc, x + gap, y - tile / 2, tile, mLevel, Horizon.font(Horizon.F_WORD));
+            x += gap + tile;
+        }
+        dc.setColor(fg, Graphics.COLOR_TRANSPARENT);
+        Draw.text(dc, "hinweis", x + gap * 2 / 3, y, small, name, Graphics.TEXT_JUSTIFY_LEFT);
     }
 
     // Neues steht FIELD_ALERT_S lang im Kopf, Dauerndes im Wechsel mit der Stufe (je 3 s).

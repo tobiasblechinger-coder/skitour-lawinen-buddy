@@ -1,5 +1,6 @@
 import Toybox.Activity;
 import Toybox.Lang;
+import Toybox.Math;
 import Toybox.Position;
 import Toybox.System;
 import Toybox.Test;
@@ -211,10 +212,45 @@ module FeinTest {
         for (var k = 0; k < n; k++) { f.compute(info); }
     }
 
+    // Alle Strecken des Linienfensters nachrechnen: [Anzahl, falsche Höhe, falsche Seite, Striche]
+    function lines(lv as Number) as Array<Number> {
+        var w = Linien.gWin as Array<Number>;
+        var c = {} as Dictionary<String, ByteArray>;
+        var r = [0, 0, 0, 0] as Array<Number>;
+        for (var j = 0; j < Linien.gRows.size(); j += 3) {
+            var b = Linien.gRows[j];
+            for (var k = 0; k < b.size(); k += 7) {
+                var i0 = w[1] - Linien.HALF[lv] + (b[k] as Number);
+                var j0 = w[2] - Linien.HALF[lv] + j;
+                var z = [Linien.height(c, lv, i0, j0), Linien.height(c, lv, i0 + 1, j0), Linien.height(c, lv, i0, j0 + 1), Linien.height(c, lv, i0 + 1, j0 + 1)];
+                var soll = (b[k + 5] as Number) * Linien.EVERY[lv];
+                var tol = 1 + ((z[1] as Number) - (z[0] as Number)).abs() / 100 + ((z[2] as Number) - (z[0] as Number)).abs() / 100 + ((z[3] as Number) - (z[1] as Number)).abs() / 100;
+                r[0] += 1;
+                if ((at(z, b[k + 1] as Number, b[k + 2] as Number) - soll).abs() > tol || (at(z, b[k + 3] as Number, b[k + 4] as Number) - soll).abs() > tol) { r[1] += 1; }
+                // rechts der Strecke: Gefälle entlang (dy, -dx) muss negativ sein
+                var dx = (b[k + 3] as Number) - (b[k + 1] as Number);
+                var dy = (b[k + 4] as Number) - (b[k + 2] as Number);
+                var gx = (z[1] as Number) - (z[0] as Number) + (z[3] as Number) - (z[2] as Number);
+                var gy = (z[2] as Number) - (z[0] as Number) + (z[3] as Number) - (z[1] as Number);
+                if (dy * gx - dx * gy > 0) { r[2] += 1; }
+                if (((b[k + 6] as Number) & 2) != 0) { r[3] += 1; }
+            }
+        }
+        return r;
+    }
+
+    function at(z as Array, x as Number, y as Number) as Float {
+        var u = x / 200.0;
+        var v = y / 200.0;
+        return ((z[0] as Number) * (1 - u) + (z[1] as Number) * u) * (1 - v) + ((z[2] as Number) * (1 - u) + (z[3] as Number) * u) * v;
+    }
+
     function reset() as Void {
         MapTest.reset();
         Fein.stop();
         Fein.gWin = null;
+        Linien.stop();
+        Linien.gWin = null;
     }
 }
 
@@ -356,4 +392,85 @@ function drehungRuhig(logger as Test.Logger) as Boolean {
     var c = Sicht.smooth(3.1, -3.0, 0) as Float; // über Süden, 10°
     logger.debug(a + " " + b + " " + c);
     return a == h && b == 3.0 && (c > 3.1 || c < -3.0) && Sicht.smooth(null, 1.0, 0) == 1.0 && Sicht.smooth(1.0, null, 0) == null;
+}
+
+// Höhe und Exposition gegen Werte, die mit Python aus denselben Laserdaten gerechnet sind: [lat, lon, Exposition, Höhe].
+(:test)
+function hoeheUndExposition(logger as Test.Logger) as Boolean {
+    var soll = [[47.337619d, 11.010977d, 3, 1779], [47.373963d, 11.19483d, 5, 1445], [47.358279d, 11.013156d, 7, 2634],
+        [47.367078d, 11.089484d, 1, 1309], [47.413332d, 11.178532d, 5, 1706], [47.380949d, 11.061987d, 2, 1972],
+        [47.374279d, 11.218064d, 4, 1245], [47.322259d, 11.08512d, 4, 830]];
+    var ok = true;
+    var s = "";
+    for (var k = 0; k < soll.size(); k++) {
+        var a = Linien.aspect(soll[k][0] as Double, soll[k][1] as Double);
+        var i = Math.floor(Fein.xOf(soll[k][1] as Double) / 20 - 0.5).toNumber();
+        var j = Math.floor(Fein.yOf(soll[k][0] as Double) / 20 - 0.5).toNumber();
+        var c = {} as Dictionary<String, ByteArray>;
+        var h = ((Linien.height(c, 0, i, j) as Number) + (Linien.height(c, 0, i + 1, j) as Number)
+            + (Linien.height(c, 0, i, j + 1) as Number) + (Linien.height(c, 0, i + 1, j + 1) as Number)) / 4;
+        s += a + "/" + h + " ";
+        ok = ok && a == soll[k][2] && (h - (soll[k][3] as Number)).abs() <= 1;
+    }
+    logger.debug(s);
+    return ok && Linien.aspect(47.44d, 11.05d) == null && Linien.aspect(46.87d, 11.03d) == null;
+}
+
+// Jede Linie liegt auf ihrer Höhe und hat rechts das tiefere Gelände, in allen drei Stufen.
+(:test)
+function linienStimmen(logger as Test.Logger) as Boolean {
+    FeinTest.reset();
+    var s = "";
+    var ok = true;
+    var zoom = [200, 500, 1000];
+    for (var z = 0; z < 3; z++) {
+        var n = 0;
+        var max = 0;
+        while (!Linien.ready(zoom[z]) && n < 20) {
+            var t = System.getTimer();
+            Linien.step(zoom[z], 47.3515d, 11.0945d);
+            t = System.getTimer() - t;
+            if (t > max) { max = t; }
+            n += 1;
+        }
+        if (!Linien.ready(zoom[z])) { return false; }
+        var r = FeinTest.lines(z);
+        s += zoom[z] + " m: " + n + " Schritte, max " + max + " ms, " + r[0] + " Strecken, falsche Höhe " + r[1] + ", falsche Seite " + r[2] + ", Striche " + r[3] + "; ";
+        ok = ok && r[0] > 100 && r[1] == 0 && r[2] == 0 && (z == 2 ? r[3] == 0 : r[3] > 10);
+    }
+    logger.debug(s);
+    return ok;
+}
+
+// Exposition wird nur farbig, wenn der Bericht sie mit dieser Höhe bei einem Problem nennt.
+(:test)
+function expositionImBericht(logger as Test.Logger) as Boolean {
+    var f = new EigenField();
+    f.mTreeline = 1900;
+    f.mAspect = 1;
+    f.mBulletin = null;
+    if (f.named(2400)) { return false; }
+    f.mBulletin = { "p" => [{ "t" => "ws", "a" => 3, "lb" => "2200" }, { "t" => "xx", "a" => 255 }] };
+    var s = "" + f.named(2400) + f.named(2150) + f.named(2050); // 100 m Abstand zur Grenze
+    f.mAspect = 4;
+    s += f.named(2400);                                          // Süd: nicht genannt
+    f.mAspect = -1;
+    s += f.named(2400);                                          // eben oder unbekannt
+    f.mAspect = 4;
+    f.mBulletin = { "p" => [{ "t" => "gl", "a" => 16, "ub" => "WG" }] };
+    s += "" + f.named(2050) + f.named(2150);                     // Waldgrenze: 200 m Abstand
+    logger.debug(s);
+    return s.equals("truetruefalsefalsefalsetruefalse");
+}
+
+// Fast eben: keine Exposition, auch nicht die vom Server.
+(:test)
+function expositionNichtImFlachen(logger as Test.Logger) as Boolean {
+    FeinTest.reset();
+    var f = MapTest.field(null);
+    FeinTest.walk(f, 1, 47.35d, 11.088d);
+    var a = f.mAspect;
+    FeinTest.walk(f, 1, 47.367d, 11.165d);
+    logger.debug("steil " + a + ", flach " + f.mAspect);
+    return a >= 0 && f.mAspect == -1;
 }
