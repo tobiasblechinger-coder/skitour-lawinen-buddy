@@ -55,6 +55,10 @@ class EigenField extends SkimateField {
 
     function compute(info as Activity.Info) as Void {
         mFix = DEBUG_POS || (info has :currentLocation && info.currentLocation != null);
+        if (info.currentLocation != null) { // Kacheln der Position hier laden: weiter unten reicht der Stapelspeicher der Uhr knapp
+            var at = (info.currentLocation as Position.Location).toDegrees();
+            if (Fein.here(at[0], at[1]) != null) { Linien.aspect(at[0], at[1]); }
+        }
         SkimateField.compute(info);
         mHere = mFix ? mLL : null;
         if (mHere == null) { return; }

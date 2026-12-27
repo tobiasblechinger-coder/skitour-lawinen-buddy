@@ -11,7 +11,7 @@ module Fein {
 
     const T = 80;             // Felder je Kachelseite, wie in eigen_gelaende.py
     const KEINE = 91;         // keine Daten
-    const ROWS_PER_CALL = 24; // Zeilen je Aufruf (Watchdog)
+    const ROWS_PER_CALL = 40; // Zeilen je Aufruf (Watchdog)
     const HALF = [35, 39, 39] as Array<Number>; // halbe Fensterbreite in Feldern je Stufe: Radius, Blick nach vorn (Sicht.shiftM) und Reserve
 
     // Fenster [stufe, mitteX, mitteY] in Feldern, je Zeile [von, bis, farbe, von, bis, farbe, ...], Farben wie SlopeMap.gCodes
@@ -142,53 +142,62 @@ module Fein {
         }
     }
 
+    // Farbe je gespeichertem Zeichen (35 + Wert).
     function lut() as ByteArray {
         if (gLut == null) {
-            var l = new [92]b;
+            var l = new [127]b;
             for (var v = 0; v < 92; v++) {
-                l[v] = v == KEINE ? 9 : (v >= 61 ? 5 : (v >= 45 ? 4 : (v >= 40 ? 3 : (v >= 35 ? 2 : (v >= 30 ? 1 : 0)))));
+                l[35 + v] = v == KEINE ? 9 : (v >= 61 ? 5 : (v >= 45 ? 4 : (v >= 40 ? 3 : (v >= 35 ? 2 : (v >= 30 ? 1 : 0)))));
             }
             gLut = l;
         }
         return gLut as ByteArray;
     }
 
-    // Zeile dj des Fensters in Arbeit. Lücken werden nicht gezeichnet, sondern begrenzen über gHole den Radius.
+    // Zeile dj des Fensters in Arbeit, Kachel für Kachel. Lücken werden nicht gezeichnet, sondern begrenzen über gHole den Radius.
     function row(dj as Number, half as Number) as ByteArray {
         var w = gNew as Array<Number>;
         var map = lut();
         var out = []b;
         var j = w[2] + dj;
         var i0 = w[1] - half;
-        var tx = -1;
-        var b = null as ByteArray?;
-        var base = 0;
         var code = 0;
         var from = 0;
         var n = 2 * half + 1;
-        for (var k = 0; k < n; k++) {
+        var k = 0;
+        while (k < n) {
             var i = i0 + k;
-            var c = 9;
-            if (i >= 0 && j >= 0) {
-                if (i / T != tx) {
-                    tx = i / T;
-                    b = tile(w[0], j / T, tx);
-                    base = (j % T) * T - tx * T;
+            var b = null as ByteArray?;
+            var end = i < 0 ? k - i : k + T - i % T;
+            if (end > n) { end = n; }
+            if (i >= 0 && j >= 0) { b = tile(w[0], j / T, i / T); }
+            if (b == null) {
+                hole(k > half ? k - half : (end <= half ? end - 1 - half : 0), dj);
+                if (code > 0) { out.addAll([from, k - 1, code]b); }
+                code = 0;
+                k = end;
+                continue;
+            }
+            var o = (j % T) * T + i % T - k;
+            for (; k < end; k++) {
+                var c = map[b[o + k]];
+                if (c == code) { continue; }
+                if (c == 9) {
+                    hole(k - half, dj);
+                    c = 0;
                 }
-                if (b != null) { c = map[((b as ByteArray)[base + i] as Number) - 35] as Number; }
-            }
-            if (c == 9) {
-                var d2 = dj * dj + (k - half) * (k - half);
-                if (d2 < gHole) { gHole = d2; }
-            }
-            if (c != code) {
-                if (code > 0 && code < 9) { out.addAll([from, k - 1, code]b); }
+                if (code > 0) { out.addAll([from, k - 1, code]b); }
                 code = c;
                 from = k;
             }
         }
-        if (code > 0 && code < 9) { out.addAll([from, n - 1, code]b); }
+        if (code > 0) { out.addAll([from, n - 1, code]b); }
         return out;
+    }
+
+    function hole(di as Number, dj as Number) as Void {
+        var d2 = dj * dj + di * di;
+        if (d2 < gHole) { gHole = d2; }
     }
 
     // Farbige Flächen aus dem Fenster, Blick aus Sicht. false = nichts zu zeichnen.
@@ -247,8 +256,7 @@ module Fein {
                 b -= a;
                 var bx = ax + b * ux;
                 var by = ay + b * uy;
-                dc.fillPolygon([[ax.toNumber(), ay.toNumber()], [bx.toNumber(), by.toNumber()],
-                    [(bx + vx).toNumber(), (by + vy).toNumber()], [(ax + vx).toNumber(), (ay + vy).toNumber()]]);
+                dc.fillPolygon([[ax, ay], [bx, by], [bx + vx, by + vy], [ax + vx, ay + vy]]);
                 drawn += 1;
             }
         }

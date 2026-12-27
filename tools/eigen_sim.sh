@@ -42,20 +42,26 @@ bild() {
     done
     convert "$out/roh/$1.png" -crop 454x454+114+259 +repage "$out/$1.png" # Lage der Anzeige im Fenster
     echo "== $1"; grep -hE '^(SCREEN|LAYOUT (screen|FAIL)|AREA|TERRAIN|TILE|Error|Details|.*(Exception|Watchdog|Overflow))' "$out/$1.log" | sort | uniq -c
+    grep -hE '^  - .* at ' "$out/$1.log" | sed -E 's#/home/[^ ]*/##' | head -12
 }
 start() { echo "s/{ mZoom = z; }/{ mZoom = $1; }/"; } # Startradius fest, Einstellungen bleiben im Simulator hängen
 hier() { echo "s/ll = \\[46.87d, 11.03d\\];/ll = [$1d, $2d];/"; }
 geht="s/^        look();/        mAhead = true;/;s/^        if (mTrack \&\& info.timerState.*/        Spur.demo((mHere as Array)[0] as Double, (mHere as Array)[1] as Double); if (false/" # im Gehen, mit Spur
 if [ "$1" = messen ]; then # Rechenschritte an den aufwendigsten Stellen des Gebiets, siehe Meter.mc
     export POS=1
-    m() { bild "messen-$1-$2${5:-}" 5 24 "$(hier $3 $4);$geht;$(start $2);s/^            drawMap(dc, range, fg);/            Meter.run(self, dc, \"$1\");/" >/dev/null
-        echo "== $1 $2${5:-}: $(grep METER "$out/messen-$1-$2${5:-}.log" | tail -1) $(grep -o -m1 'Watchdog' "$out/messen-$1-$2${5:-}.log")"; }
+    m() { # m <was> <radius> <lat> <lon>
+        local n="messen-$1-$2-$3" wo="s/^            drawMap(dc, range, fg);/            Meter.run(self, dc, \"$1\");/"
+        case $1 in *fenster) wo="s/^        if (mGrid != null \&\& !mFetching \&\& !mTerrFetching/        Meter.calc(self, \"$1\");\n&/";; esac
+        bild "$n" 5 45 "$(hier $3 $4);$geht;$(start $2);$wo" >/dev/null
+        echo "== $1 $2 $3: $(grep METER "$out/$n.log" | tail -1) $(grep -o -m1 Watchdog "$out/$n.log")"
+    }
+    m leer 200 47.38771 11.13623
     m bild 200 47.38771 11.13623
-    m bild 200 47.39037 11.02956 b
     m bild 500 47.33509 11.22933
     m bild 1000 47.33069 11.22470
     m flaechen 500 47.33509 11.22933
     m linien 200 47.38771 11.13623
+    m spur 200 47.38771 11.13623
     m fenster 500 47.33509 11.22933
     m linienfenster 200 47.38771 11.13623
     exit

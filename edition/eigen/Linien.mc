@@ -15,7 +15,7 @@ module Linien {
 
     var gWin as Array<Number>? = null;            // [stufe, mitteX, mitteY]
     // Je Zeile Strecken zu 7 Bytes: Spalte, x1, y1, x2, y2 (0..200 in der Zelle, bergab liegt rechts), Höhe / Abstand,
-    // Merkmale (1 dunkel zeichnen, 2 Strich talwärts, 4 volle 100 m)
+    // Merkmale (1 dunkel zeichnen, 2 Strich talwärts, 4 volle 100 m, bei 1 km volle 200 m)
     var gRows as Array<ByteArray> = [] as Array<ByteArray>;
 
     var gNew as Array<Number>? = null;
@@ -209,12 +209,12 @@ module Linien {
             }
             var f = 0;
             if (t != null) {
-                var c = lut[(t as ByteArray)[(y % Fein.T) * Fein.T + x % Fein.T] - 35];
+                var c = lut[(t as ByteArray)[(y % Fein.T) * Fein.T + x % Fein.T]];
                 if (c > 0 && c < 9) { f = 1; }
             }
             // Striche: in etwa jeder dritten Zelle, nur wo es merklich bergab geht
             if (lv < 2 && (phase + b[k]) % 3 == 0 && b[k + 6] > (lv == 0 ? 7 : 14)) { f |= 2; }
-            if (b[k + 5] * every % 100 == 0) { f |= 4; }
+            if (b[k + 5] * every % (lv == 2 ? 200 : 100) == 0) { f |= 4; }
             b[k + 6] = f;
         }
     }
@@ -265,6 +265,7 @@ module Linien {
     // Eine Zeile: rx, ry linkes Ende, ux, uy Schritt nach Osten (nach Norden: uy, -ux), min, max sichtbare Spalten.
     function line1(dc as Graphics.Dc, b as ByteArray, rx as Float, ry as Float, ux as Float, uy as Float, min as Float, max as Float, every as Number) as Void {
         var pen = -1;
+        var drawn = 0;
         var n = b.size();
         for (var k = 0; k < n; k += 7) {
             var i = b[k];
@@ -273,12 +274,12 @@ module Linien {
             i *= 200;
             var e = i + b[k + 1];
             var m = b[k + 2];
-            var ax = (rx + e * ux + m * uy).toNumber();
-            var ay = (ry + e * uy - m * ux).toNumber();
+            var ax = rx + e * ux + m * uy;
+            var ay = ry + e * uy - m * ux;
             e = i + b[k + 3];
             m = b[k + 4];
-            var bx = (rx + e * ux + m * uy).toNumber();
-            var by = (ry + e * uy - m * ux).toNumber();
+            var bx = rx + e * ux + m * uy;
+            var by = ry + e * uy - m * ux;
             var f = b[k + 6];
             if ((f & 5) != pen) {
                 pen = f & 5;
@@ -286,7 +287,7 @@ module Linien {
                 dc.setPenWidth((f & 4) != 0 ? 4 : 2);
             }
             dc.drawLine(ax, ay, bx, by);
-            gDrawn += 1;
+            drawn += 1;
             if (f < 2) { continue; }
             var dx = bx - ax;
             var dy = by - ay;
@@ -296,10 +297,11 @@ module Linien {
                 len = 9.0 / Math.sqrt(len);
                 var mx = (ax + bx) / 2;
                 var my = (ay + by) / 2;
-                dc.drawLine(mx, my, mx - (dy * len).toNumber(), my + (dx * len).toNumber());
+                dc.drawLine(mx, my, mx - dy * len, my + dx * len);
             }
-            if ((f & 4) != 0) { candidate((b[k + 5] as Number) * every, (ax + bx) / 2, (ay + by) / 2, dx.toFloat(), dy.toFloat()); }
+            if ((f & 4) != 0 && k % 2 == 0) { candidate((b[k + 5] as Number) * every, ((ax + bx) / 2).toNumber(), ((ay + by) / 2).toNumber(), dx, dy); }
         }
+        gDrawn += drawn;
     }
 
     // Beste Stelle für die Höhenzahl je 100-m-Linie: zwischen Maßstabskreis und Rand, nicht unter dem Kopf.
