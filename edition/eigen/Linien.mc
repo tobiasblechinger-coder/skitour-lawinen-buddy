@@ -9,6 +9,7 @@ module Linien {
     const TH = 60;             // Höhenpunkte je Kachelseite
     const STUFE = 5;
     const ROWS_PER_CALL = 8;
+    const SEGS_PER_CALL = 250;
     const HALF = [19, 20, 19] as Array<Number>;   // halbe Fensterbreite in Punkten zu 20, 40, 80 m
     const EVERY = [20, 50, 100] as Array<Number>; // Abstand der Linien in Höhenmetern
 
@@ -23,6 +24,7 @@ module Linien {
     var gTiles as Dictionary<String, ByteArray> = {} as Dictionary<String, ByteArray>;
     var gNear as Dictionary<String, ByteArray> = {} as Dictionary<String, ByteArray>; // Kacheln um die Position, höchstens vier
 
+    var gDrawn as Number = 0;
     var gLabels as Array<Array> = [] as Array<Array>; // Beschriftungen: [höhe, güte, x, y, winkel]
 
     // --- Höhen
@@ -76,22 +78,31 @@ module Linien {
         return Math.sqrt(dx * dx + dy * dy).toFloat();
     }
 
+    function wants(range as Number, lat as Double, lon as Double) as Boolean {
+        return !ready(range) || Fein.here(lat, lon) != null && off(gWin as Array<Number>, lat, lon) > 40;
+    }
+
     function step(range as Number, lat as Double, lon as Double) as Void {
         var lv = Fein.level(range);
-        if (gWin != null && (gWin as Array<Number>)[0] == lv && off(gWin as Array<Number>, lat, lon) <= 40) {
+        if (!wants(range, lat, lon)) {
             stop();
             return;
         }
         var half = HALF[lv];
-        if (gNew == null || (gNew as Array<Number>)[0] != lv || off(gNew as Array<Number>, lat, lon) > 100) {
+        if (gNew == null || (gNew as Array<Number>)[0] != lv || off(gNew as Array<Number>, lat, lon) > 150) {
             stop();
             var st = 20 << lv;
             gNew = [lv, Math.floor(Fein.xOf(lon) / st).toNumber(), Math.floor(Fein.yOf(lat) / st).toNumber()] as Array<Number>;
             gPrev = nodes(-half, half);
         }
-        for (var k = 0; k < ROWS_PER_CALL && gNewRows.size() < 2 * half; k++) {
-            var up = nodes(gNewRows.size() - half + 1, half);
-            gNewRows.add(row(gPrev as Array<Number>, up, gNewRows.size() - half, half));
+        var n = 0; // Strecken in diesem Aufruf
+        for (var k = 0; k < ROWS_PER_CALL && n < SEGS_PER_CALL && gNewRows.size() < 2 * half; k++) {
+            var dj = gNewRows.size() - half;
+            var up = nodes(dj + 1, half);
+            var b = row(gPrev as Array<Number>, up, half, EVERY[lv]);
+            marks(b, dj, half);
+            gNewRows.add(b);
+            n += b.size() / 7;
             gPrev = up;
         }
         if (gNewRows.size() >= 2 * half) {
@@ -104,23 +115,43 @@ module Linien {
     // Eine Zeile Höhenpunkte, -1 = keine Daten.
     function nodes(dj as Number, half as Number) as Array<Number> {
         var w = gNew as Array<Number>;
-        var out = new [2 * half + 1] as Array<Number>;
-        for (var k = 0; k <= 2 * half; k++) {
-            var z = height(gTiles, w[0], w[1] - half + k, w[2] + dj);
-            out[k] = z == null ? -1 : z;
+        var n = 2 * half + 1;
+        var out = new [n] as Array<Number>;
+        var i = w[1] - half;
+        var j = w[2] + dj;
+        var tx = -1;
+        var t = null as ByteArray?;
+        for (var k = 0; k < n; k++) {
+            var z = 0;
+            if (i >= 0 && j >= 0) {
+                if (i / TH != tx) {
+                    tx = i / TH;
+                    height(gTiles, w[0], i, j); // lädt die Kachel
+                    t = gTiles[(STUFE + w[0]) + "_" + (j / TH) + "_" + tx];
+                }
+                if (t != null) {
+                    var o = 2 * ((j % TH) * TH + i % TH);
+                    z = ((t as ByteArray)[o] - 35) * 90 + (t as ByteArray)[o + 1] - 35;
+                }
+            }
+            out[k] = z - 1;
+            i += 1;
         }
         return out;
     }
 
-    // Linien in einer Zeile von Zellen zwischen zwei Punktzeilen.
-    function row(lo as Array<Number>, up as Array<Number>, dj as Number, half as Number) as ByteArray {
+    // Linien in einer Zeile von Zellen zwischen zwei Punktzeilen, noch ohne Merkmale.
+    function row(lo as Array<Number>, up as Array<Number>, half as Number, every as Number) as ByteArray {
         var out = []b;
-        var every = EVERY[(gNew as Array<Number>)[0]];
+        var a = 0;
+        var b = lo[0];
+        var c = 0;
+        var d = up[0];
         for (var i = 0; i < 2 * half; i++) {
-            var a = lo[i];
-            var b = lo[i + 1];
-            var c = up[i];
-            var d = up[i + 1];
+            a = b;
+            c = d;
+            b = lo[i + 1];
+            d = up[i + 1];
             if (a < 0 || b < 0 || c < 0 || d < 0) { continue; }
             var min = a < b ? a : b;
             if (c < min) { min = c; }
@@ -129,57 +160,74 @@ module Linien {
             if (c > max) { max = c; }
             if (d > max) { max = d; }
             for (var l = (min / every + 1) * every; l <= max; l += every) {
-                cell(out, [a, b, c, d] as Array<Number>, l, i, dj, half);
+                cell(out, i, a - l, b - l, c - l, d - l, l / every);
             }
         }
         return out;
     }
 
-    // Schnitt einer Höhe mit einer Zelle; z = Ecken Südwest, Südost, Nordwest, Nordost.
-    function cell(out as ByteArray, z as Array<Number>, l as Number, i as Number, dj as Number, half as Number) as Void {
-        var a = z[0] >= l;
-        var b = z[1] >= l;
-        var c = z[2] >= l;
-        var d = z[3] >= l;
-        var p = [] as Array<Array<Number> >;
-        if (a != b) { p.add([part(z[0], z[1], l), 0] as Array<Number>); }     // Süd
-        if (b != d) { p.add([200, part(z[1], z[3], l)] as Array<Number>); }   // Ost
-        if (c != d) { p.add([part(z[2], z[3], l), 200] as Array<Number>); }   // Nord
-        if (a != c) { p.add([0, part(z[0], z[2], l)] as Array<Number>); }     // West
-        if (p.size() == 2) {
-            line(out, p[0], p[1], z, l, i, dj, half);
-        } else if (p.size() == 4) { // Sattel: die Mitte entscheidet, welche Ecken zusammengehören
-            if (((z[0] + z[1] + z[2] + z[3]) >= 4 * l) == a) {
-                line(out, p[0], p[1], z, l, i, dj, half);
-                line(out, p[2], p[3], z, l, i, dj, half);
+    // Schnitt einer Höhe mit einer Zelle; a, b, c, d = Ecken Südwest, Südost, Nordwest, Nordost über der Linie (ab 0) oder darunter.
+    // Punkte der Reihe nach auf Süd-, Ost-, Nord- und Westseite. Bergab soll rechts der Strecke liegen.
+    function cell(out as ByteArray, i as Number, a as Number, b as Number, c as Number, d as Number, h as Number) as Void {
+        var p = []b;
+        if ((a >= 0) != (b >= 0)) { p.addAll([200 * a / (a - b), 0]b); }
+        if ((b >= 0) != (d >= 0)) { p.addAll([200, 200 * b / (b - d)]b); }
+        if ((c >= 0) != (d >= 0)) { p.addAll([200 * c / (c - d), 200]b); }
+        if ((a >= 0) != (c >= 0)) { p.addAll([0, 200 * a / (a - c)]b); }
+        if (p.size() == 8 && (a + b + c + d >= 0) != (a >= 0)) { p = [p[0], p[1], p[6], p[7], p[2], p[3], p[4], p[5]]b; } // Sattel: die Mitte entscheidet
+        var gx = b - a + d - c;
+        var gy = c - a + d - b;
+        for (var k = 0; k < p.size(); k += 4) {
+            if ((p[k + 2] - p[k]) * gy - (p[k + 3] - p[k + 1]) * gx < 0) {
+                out.addAll([i, p[k + 2], p[k + 3], p[k], p[k + 1], h, gx.abs() + gy.abs() > 100 ? 100 : gx.abs() + gy.abs()]b);
             } else {
-                line(out, p[0], p[3], z, l, i, dj, half);
-                line(out, p[1], p[2], z, l, i, dj, half);
+                out.addAll([i, p[k], p[k + 1], p[k + 2], p[k + 3], h, gx.abs() + gy.abs() > 100 ? 100 : gx.abs() + gy.abs()]b);
             }
         }
     }
 
-    function part(z1 as Number, z2 as Number, l as Number) as Number {
-        return 200 * (l - z1) / (z2 - z1);
+    // Merkmale nachtragen; bis hierher steht dort das Gefälle.
+    function marks(b as ByteArray, dj as Number, half as Number) as Void {
+        var w = gNew as Array<Number>;
+        var lv = w[0];
+        var every = EVERY[lv];
+        var y0 = 2 * (w[2] + dj) + 1;
+        var x0 = 2 * (w[1] - half) + 1;
+        var phase = w[1] - half + 2 * (w[2] + dj);
+        var lut = Fein.lut();
+        var tx = -1;
+        var ty = -1;
+        var t = null as ByteArray?;
+        for (var k = 0; k < b.size(); k += 7) {
+            // Auf farbigem Grund dunkel, auf schwarzem hell: entscheidet das Farbfeld in der Mitte der Strecke.
+            var x = x0 + 2 * b[k] + (b[k + 1] + b[k + 3]) / 200;
+            var y = y0 + (b[k + 2] + b[k + 4]) / 200;
+            if (x / Fein.T != tx || y / Fein.T != ty) {
+                tx = x / Fein.T;
+                ty = y / Fein.T;
+                t = colors(lv, ty, tx);
+            }
+            var f = 0;
+            if (t != null) {
+                var c = lut[(t as ByteArray)[(y % Fein.T) * Fein.T + x % Fein.T] - 35];
+                if (c > 0 && c < 9) { f = 1; }
+            }
+            // Striche: in etwa jeder dritten Zelle, nur wo es merklich bergab geht
+            if (lv < 2 && (phase + b[k]) % 3 == 0 && b[k + 6] > (lv == 0 ? 7 : 14)) { f |= 2; }
+            if (b[k + 5] * every % 100 == 0) { f |= 4; }
+            b[k + 6] = f;
+        }
     }
 
-    function line(out as ByteArray, p as Array<Number>, q as Array<Number>, z as Array<Number>, l as Number, i as Number, dj as Number, half as Number) as Void {
-        var w = gNew as Array<Number>;
-        var gx = z[1] - z[0] + z[3] - z[2];
-        var gy = z[2] - z[0] + z[3] - z[1];
-        if ((q[0] - p[0]) * gy - (q[1] - p[1]) * gx < 0) { // bergab soll rechts liegen
-            var t = p;
-            p = q;
-            q = t;
+    function colors(lv as Number, ty as Number, tx as Number) as ByteArray? {
+        if (ty < 0 || tx < 0) { return null; }
+        var key = lv + "_" + ty + "_" + tx;
+        if (gTiles[key] == null) {
+            var b = Fein.bytes(lv, ty, tx, Fein.T * Fein.T);
+            if (b == null) { return null; }
+            gTiles[key] = b as ByteArray;
         }
-        // Auf farbigem Grund dunkel, auf schwarzem hell: entscheidet das Farbfeld in der Mitte der Strecke.
-        var x = 2 * (w[1] - half + i) + 1 + (p[0] + q[0]) / 200;
-        var y = 2 * (w[2] + dj) + 1 + (p[1] + q[1]) / 200;
-        var f = Fein.codeAt(gTiles, w[0], x, y) > 0 ? 1 : 0;
-        // Striche: in etwa jeder dritten Zelle, nur wo es merklich bergab geht
-        if (w[0] < 2 && (w[1] + i + 2 * (w[2] + dj)) % 3 == 0 && gx * gx + gy * gy > (w[0] == 0 ? 36 : 144)) { f |= 2; }
-        if (l % 100 == 0) { f |= 4; }
-        out.addAll([i, p[0], p[1], q[0], q[1], l / EVERY[w[0]], f]b);
+        return gTiles[key];
     }
 
     // --- Zeichnen
@@ -188,55 +236,70 @@ module Linien {
         return gWin != null && (gWin as Array<Number>)[0] == Fein.level(range);
     }
 
+    // Sparsam gerechnet wie Fein.cells: Schrittweiten je 1/200 Zelle in Bildpunkten.
     function draw(dc as Graphics.Dc, pos as Array) as Void {
         var w = gWin as Array<Number>;
         var st = 20 << w[0];
         var half = HALF[w[0]];
         var x0 = ((w[1] - half + 0.5) * st - Fein.xOf(pos[1] as Double)).toFloat();
         var y0 = ((w[2] - half + 0.5) * st - Fein.yOf(pos[0] as Double)).toFloat();
+        var cs = Sicht.gCos * Sicht.gScale;
+        var sn = Sicht.gSin * Sicht.gScale;
         var r = Sicht.gRange.toFloat();
         gLabels = [] as Array<Array>;
+        gDrawn = 0;
         for (var j = 0; j < gRows.size(); j++) {
-            var lo = y0 + j * st - Sicht.gNc;
+            var ya = y0 + j * st;
+            var lo = ya - Sicht.gNc;
             var ym = lo > 0 ? lo : (lo + st < 0 ? -lo - st : 0.0);
             if (ym >= r) { continue; }
-            var lim = Math.sqrt(r * r - ym * ym).toFloat();
-            var rows = gRows[j];
-            for (var k = 0; k < rows.size(); k += 7) {
-                var x = x0 + (rows[k] as Number) * st;
-                if (x + st < Sicht.gEc - lim || x > Sicht.gEc + lim) { continue; }
-                one(dc, rows, k, x, y0 + j * st, st / 200.0, EVERY[w[0]]);
-            }
+            var lim = Math.sqrt(r * r - ym * ym).toFloat() / st;
+            var xc = (Sicht.gEc - x0) / st;
+            line1(dc, gRows[j], Sicht.gC + x0 * cs - ya * sn + 0.5, Sicht.gCy - x0 * sn - ya * cs + 0.5, st * cs / 200, -st * sn / 200,
+                xc - lim - 1, xc + lim, EVERY[w[0]]);
         }
         dc.setPenWidth(1);
         labels(dc);
     }
 
-    function one(dc as Graphics.Dc, rows as ByteArray, k as Number, x as Float, y as Float, u as Float, every as Number) as Void {
-        var e1 = x + (rows[k + 1] as Number) * u;
-        var n1 = y + (rows[k + 2] as Number) * u;
-        var e2 = x + (rows[k + 3] as Number) * u;
-        var n2 = y + (rows[k + 4] as Number) * u;
-        var ax = Sicht.px(e1, n1);
-        var ay = Sicht.py(e1, n1);
-        var bx = Sicht.px(e2, n2);
-        var by = Sicht.py(e2, n2);
-        var f = rows[k + 6] as Number;
-        dc.setColor((f & 1) != 0 ? Graphics.COLOR_BLACK : 0xC9D1DB, Graphics.COLOR_TRANSPARENT);
-        dc.setPenWidth((f & 4) != 0 ? 4 : 2);
-        dc.drawLine(ax, ay, bx, by);
-        if (f < 2) { return; }
-        var dx = (bx - ax).toFloat();
-        var dy = (by - ay).toFloat();
-        var len = Math.sqrt(dx * dx + dy * dy).toFloat();
-        if (len < 6) { return; }
-        var mx = (ax + bx) / 2;
-        var my = (ay + by) / 2;
-        if ((f & 2) != 0) {
-            dc.setPenWidth(3);
-            dc.drawLine(mx, my, mx - Math.round(dy / len * 9).toNumber(), my + Math.round(dx / len * 9).toNumber());
+    // Eine Zeile: rx, ry linkes Ende, ux, uy Schritt nach Osten (nach Norden: uy, -ux), min, max sichtbare Spalten.
+    function line1(dc as Graphics.Dc, b as ByteArray, rx as Float, ry as Float, ux as Float, uy as Float, min as Float, max as Float, every as Number) as Void {
+        var pen = -1;
+        var n = b.size();
+        for (var k = 0; k < n; k += 7) {
+            var i = b[k];
+            if (i < min) { continue; }
+            if (i > max) { break; }
+            i *= 200;
+            var e = i + b[k + 1];
+            var m = b[k + 2];
+            var ax = (rx + e * ux + m * uy).toNumber();
+            var ay = (ry + e * uy - m * ux).toNumber();
+            e = i + b[k + 3];
+            m = b[k + 4];
+            var bx = (rx + e * ux + m * uy).toNumber();
+            var by = (ry + e * uy - m * ux).toNumber();
+            var f = b[k + 6];
+            if ((f & 5) != pen) {
+                pen = f & 5;
+                dc.setColor((f & 1) != 0 ? Graphics.COLOR_BLACK : 0xC9D1DB, Graphics.COLOR_TRANSPARENT);
+                dc.setPenWidth((f & 4) != 0 ? 4 : 2);
+            }
+            dc.drawLine(ax, ay, bx, by);
+            gDrawn += 1;
+            if (f < 2) { continue; }
+            var dx = bx - ax;
+            var dy = by - ay;
+            var len = dx * dx + dy * dy;
+            if (len < 36) { continue; }
+            if ((f & 2) != 0) {
+                len = 9.0 / Math.sqrt(len);
+                var mx = (ax + bx) / 2;
+                var my = (ay + by) / 2;
+                dc.drawLine(mx, my, mx - (dy * len).toNumber(), my + (dx * len).toNumber());
+            }
+            if ((f & 4) != 0) { candidate((b[k + 5] as Number) * every, (ax + bx) / 2, (ay + by) / 2, dx.toFloat(), dy.toFloat()); }
         }
-        if ((f & 4) != 0) { candidate((rows[k + 5] as Number) * every, mx, my, dx, dy); }
     }
 
     // Beste Stelle für die Höhenzahl je 100-m-Linie: zwischen Maßstabskreis und Rand, nicht unter dem Kopf.

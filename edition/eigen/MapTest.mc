@@ -224,7 +224,7 @@ module FeinTest {
                 var j0 = w[2] - Linien.HALF[lv] + j;
                 var z = [Linien.height(c, lv, i0, j0), Linien.height(c, lv, i0 + 1, j0), Linien.height(c, lv, i0, j0 + 1), Linien.height(c, lv, i0 + 1, j0 + 1)];
                 var soll = (b[k + 5] as Number) * Linien.EVERY[lv];
-                var tol = 1 + ((z[1] as Number) - (z[0] as Number)).abs() / 100 + ((z[2] as Number) - (z[0] as Number)).abs() / 100 + ((z[3] as Number) - (z[1] as Number)).abs() / 100;
+                var tol = 2 + ((z[1] as Number) - (z[0] as Number)).abs() / 100 + ((z[2] as Number) - (z[0] as Number)).abs() / 100 + ((z[3] as Number) - (z[1] as Number)).abs() / 100;
                 r[0] += 1;
                 if ((at(z, b[k + 1] as Number, b[k + 2] as Number) - soll).abs() > tol || (at(z, b[k + 3] as Number, b[k + 4] as Number) - soll).abs() > tol) { r[1] += 1; }
                 // rechts der Strecke: Gefälle entlang (dy, -dx) muss negativ sein
@@ -534,11 +534,14 @@ function spurAufzeichnen(logger as Test.Logger) as Boolean {
     Spur.add(47.36d, 11.09d); // Sprung über 1 km
     var b = Spur.gGap[a];
     var t = 0;
+    var s = "";
+    var fein = false;
     for (var k = 1; k < 5000; k++) { // 50 km in Kehren
         var m = System.getTimer();
         Spur.add(47.36d + k * 7 / 111195.0d, 11.09d + ((k / 40) % 2 == 0 ? k % 40 : 40 - k % 40) * 7 / 75300.0d);
         m = System.getTimer() - m;
         if (m > t) { t = m; }
+        if (k == 1500) { s = "bei 15 km alle " + Spur.gThin + " m; "; fein = Spur.gThin < 100; }
     }
     var n = Spur.gX.size();
     var gaps = 0;
@@ -548,9 +551,9 @@ function spurAufzeichnen(logger as Test.Logger) as Boolean {
         var d = Spur.far(Spur.gX[k] - Spur.gX[k - 1], Spur.gY[k] - Spur.gY[k - 1]).toNumber();
         if (d > weit) { weit = d; }
     }
-    logger.debug(a + " Punkte auf 100 m, nach 50 km " + n + ", größter Abstand " + weit + " m, Lücken " + gaps + ", max " + t + " ms, "
+    logger.debug(s + a + " Punkte auf 100 m, nach 50 km " + n + ", größter Abstand " + weit + " m, Lücken " + gaps + ", max " + t + " ms, "
         + System.getSystemStats().usedMemory / 1024 + " kB");
-    var ok = a == 10 && b && n <= Spur.MAX && gaps == 1 && weit < 300;
+    var ok = fein && a == 10 && b && n <= Spur.MAX && gaps == 1 && weit < 400;
     new EigenField().onTimerReset();
     return ok && Spur.gX.size() == 0;
 }

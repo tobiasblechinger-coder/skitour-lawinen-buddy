@@ -54,14 +54,15 @@ module Spur {
     // Ältere Punkte auf größeren Abstand bringen, bis wieder ein Viertel frei ist. Lücken bleiben Lücken.
     function thin() as Void {
         while (gX.size() > MAX * 3 / 4) {
-            gThin = gThin * 3 / 2;
+            gThin = gThin * 5 / 4;
             var x = [] as Array<Number>;
             var y = [] as Array<Number>;
             var g = [] as Array<Boolean>;
             var n = gX.size();
             for (var k = 0; k < n; k++) {
                 var m = x.size();
-                if (k > 0 && k < n - KEEP && !gGap[k] && !gGap[k + 1] && far(gX[k] - x[m - 1], gY[k] - y[m - 1]) < gThin) { continue; }
+                // weglassen, wenn der nächste Punkt vom letzten behaltenen nicht weiter als gThin weg ist
+                if (k > 0 && k < n - KEEP && !gGap[k] && !gGap[k + 1] && far(gX[k + 1] - x[m - 1], gY[k + 1] - y[m - 1]) <= gThin) { continue; }
                 x.add(gX[k]);
                 y.add(gY[k]);
                 g.add(gGap[k]);

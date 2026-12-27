@@ -68,13 +68,13 @@ class EigenField extends SkimateField {
             Spur.add((mHere as Array)[0] as Double, (mHere as Array)[1] as Double);
         }
         var ll = mHere as Array;
-        Fein.step(mZoom, ll[0] as Double, ll[1] as Double);
-        if (mLines && Fein.here(ll[0] as Double, ll[1] as Double) != null) {
+        // Je Sekunde nur eines von beiden, sonst greift die Schutzabschaltung (240.000 Rechenschritte je Aufruf).
+        if (mLines && fein() && Linien.wants(mZoom, ll[0] as Double, ll[1] as Double) && (mLinesWait >= 4 || !Fein.wants(mZoom, ll[0] as Double, ll[1] as Double))) {
+            mLinesWait = 0;
+            Linien.step(mZoom, ll[0] as Double, ll[1] as Double);
+        } else {
             mLinesWait += 1;
-            if (!Fein.busy() || mLinesWait > 2) { // Rechenlast verteilen: möglichst nicht in derselben Sekunde wie die Flächen
-                mLinesWait = 0;
-                Linien.step(mZoom, ll[0] as Double, ll[1] as Double);
-            }
+            Fein.step(mZoom, ll[0] as Double, ll[1] as Double);
         }
         if (!Fein.busy() && !fein()) { EigenMap.step(mGrid, mZoom, ll[0] as Double, ll[1] as Double); }
         if (mGrid != null && !mFetching && !mTerrFetching && !mTerrFailed && mTick - mTerrLastTry >= TERRAIN_MIN_GAP_S

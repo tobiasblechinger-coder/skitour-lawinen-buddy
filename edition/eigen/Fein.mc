@@ -101,23 +101,16 @@ module Fein {
         return b.size() == size ? b : null;
     }
 
-    // Farbe eines Feldes wie in row(), 0 = schwarzer Grund (auch ohne Daten). cache: Kacheln des Aufrufers.
-    function codeAt(cache as Dictionary<String, ByteArray>, lv as Number, i as Number, j as Number) as Number {
-        if (i < 0 || j < 0) { return 0; }
-        var key = lv + "_" + (j / T) + "_" + (i / T);
-        if (cache[key] == null) {
-            var b = bytes(lv, j / T, i / T, T * T);
-            if (b == null) { return 0; }
-            cache[key] = b as ByteArray;
-        }
-        var c = lut()[((cache[key] as ByteArray)[(j % T) * T + i % T] as Number) - 35] as Number;
-        return c == 9 ? 0 : c;
-    }
-
     function stop() as Void {
         gNew = null;
         gNewRuns = [] as Array<ByteArray>;
         gTiles = {} as Dictionary<String, ByteArray>;
+    }
+
+    // Fehlt ein passendes Fenster, oder ist die Position zu weit von seiner Mitte weg?
+    function wants(range as Number, lat as Double, lon as Double) as Boolean {
+        var lv = level(range);
+        return gWin == null || (gWin as Array<Number>)[0] != lv || off(gWin as Array<Number>, lat, lon) > (lv == 2 ? 30 : 20);
     }
 
     // Einmal je Sekunde: Fenster nachführen.
@@ -128,8 +121,7 @@ module Fein {
             stop();
             return;
         }
-        var near = (lv == 2 ? 30 : 20).toFloat();
-        if (gWin != null && (gWin as Array<Number>)[0] == lv && off(gWin as Array<Number>, lat, lon) <= near) {
+        if (!wants(range, lat, lon)) {
             stop();
             return;
         }
@@ -206,6 +198,8 @@ module Fein {
         return gDrawn > 0;
     }
 
+    // Rechnet je Zeile mit festen Schrittweiten in Bildpunkten: An steilen Stellen sind es bei 500 m und 1 km bis zu 1000 Flächen
+    // je Bild, und die Uhr bricht nach 240.000 Rechenschritten ab (Watchdog). Gemessen mit Meter.mc.
     function cells(dc as Graphics.Dc, r as Float, px as Double, py as Double) as Void {
         var w = gWin as Array<Number>;
         var st = stepM(w[0]);
@@ -213,29 +207,51 @@ module Fein {
         var x0 = ((w[1] - half) * st - px).toFloat(); // Südwestecke des Fensters, Meter ab Position
         var y0 = ((w[2] - half) * st - py).toFloat();
         var cols = [0, 0xFFDD00, 0xFF8800, 0xFF0000, 0xAA00FF, SlopeMap.runoutColor()];
-        var eps = 0.7 / Sicht.gScale; // hauchdünne Überlappung gegen Ritzen zwischen gedrehten Zeilen
+        var cs = Sicht.gCos * Sicht.gScale;
+        var sn = Sicht.gSin * Sicht.gScale;
+        var ux = cs * st;                             // ein Feld nach Osten
+        var uy = -sn * st;
+        var up = st + 0.7 / Sicht.gScale;             // ein Feld nach Norden, hauchdünn überlappend gegen Ritzen
+        var vx = -sn * up;
+        var vy = -cs * up;
+        var nc = Sicht.gNc;
+        var xc = (Sicht.gEc - x0) / st;               // Bildmitte in Feldern ab dem Fensterrand
+        var last = -1;
+        var drawn = 0;
         for (var j = 0; j < gRuns.size(); j++) {
             var ya = y0 + j * st;
-            var yb = ya + st;
-            var lo = ya - Sicht.gNc;
+            var lo = ya - nc;
             var ym = lo > 0 ? lo : (lo + st < 0 ? -lo - st : 0.0); // Abstand der Zeile von der Bildmitte
             if (ym >= r) { continue; }
-            var lim = Math.sqrt(r * r - ym * ym).toFloat() + 2;
+            var lim = (Math.sqrt(r * r - ym * ym).toFloat() + 2) / st;
+            var min = xc - lim;
+            var max = xc + lim;
+            var rx = Sicht.gC + x0 * cs - ya * sn + 0.5; // linkes Ende der Zeile
+            var ry = Sicht.gCy - x0 * sn - ya * cs + 0.5;
             var runs = gRuns[j];
-            for (var k = 0; k < runs.size(); k += 3) {
-                var xa = x0 + (runs[k] as Number) * st;
-                var xb = x0 + ((runs[k + 1] as Number) + 1) * st + eps;
-                if (xa < Sicht.gEc - lim) { xa = Sicht.gEc - lim; }
-                if (xb > Sicht.gEc + lim) { xb = Sicht.gEc + lim; }
-                if (xa >= xb) { continue; }
-                dc.setColor(cols[runs[k + 2] as Number] as Number, Graphics.COLOR_TRANSPARENT);
-                dc.fillPolygon([point(xa, ya), point(xb, ya), point(xb, yb + eps), point(xa, yb + eps)]);
-                gDrawn += 1;
+            var n = runs.size();
+            for (var k = 0; k < n; k += 3) {
+                var a = runs[k];
+                if (a >= max) { break; }
+                var b = runs[k + 1] + 1.07;
+                if (b <= min) { continue; }
+                if (a < min) { a = min; }
+                if (b > max) { b = max; }
+                var c = runs[k + 2];
+                if (c != last) {
+                    dc.setColor(cols[c] as Number, Graphics.COLOR_TRANSPARENT);
+                    last = c;
+                }
+                var ax = rx + a * ux;
+                var ay = ry + a * uy;
+                b -= a;
+                var bx = ax + b * ux;
+                var by = ay + b * uy;
+                dc.fillPolygon([[ax.toNumber(), ay.toNumber()], [bx.toNumber(), by.toNumber()],
+                    [(bx + vx).toNumber(), (by + vy).toNumber()], [(ax + vx).toNumber(), (ay + vy).toNumber()]]);
+                drawn += 1;
             }
         }
-    }
-
-    function point(e as Float, n as Float) as Graphics.Point2D {
-        return [Sicht.px(e, n), Sicht.py(e, n)];
+        gDrawn = drawn;
     }
 }
