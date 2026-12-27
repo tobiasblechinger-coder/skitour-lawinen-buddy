@@ -1,0 +1,98 @@
+# Baut die private Variante "Buddy Eigenbau" (fr965). Läuft nur bei einem Push auf den Branch "eigenbau".
+#
+# Umgang mit den Garmin-Zugangsdaten (Actions Secrets GARMIN_USERNAME und GARMIN_PASSWORD):
+# - Nur der Schritt "Gerätedateien laden" bekommt sie, und nur bis zur Anmeldung.
+# - Das Token wird am Ende dieses Schritts gelöscht, auch bei Fehlern. Danach läuft erst Code aus dem Repo.
+# - Kein Cache und keine Artefakte: Gerätedateien, SDK und Token verlassen den Runner nicht.
+# - Kein Start durch Pull Requests. Fremde Aktionen und das Anmelde-Tool sind auf feste Commits gepinnt.
+name: Eigenbau
+
+on:
+  push:
+    branches: [eigenbau]
+    paths:
+      - ".github/workflows/eigenbau.yml"
+      - "source/**"
+      - "resources/**"
+      - "edition/**"
+      - "manifest-eigen.xml"
+      - "*.jungle"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: eigenbau
+  cancel-in-progress: true
+
+env:
+  SDK_VERSION: "9.3.1"
+  # Garmin-Entwicklervertrag, Stand 6. August 2024. Ändert Garmin den Text, bricht der Lauf ab,
+  # statt einer ungelesenen Fassung zuzustimmen.
+  AGREEMENT_HASH: "CC737BBBA104D7740D5BBCF27D0F6382"
+  # github.com/lindell/connect-iq-sdk-manager-cli v0.8.4
+  CLI_COMMIT: "ed5d91fbacc05ad561aa448640a539a73b6c6ace"
+
+jobs:
+  bauen:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Sind die Secrets angelegt?
+        id: secrets
+        env:
+          DA: ${{ secrets.GARMIN_USERNAME != '' && secrets.GARMIN_PASSWORD != '' }}
+        run: |
+          echo "da=$DA" >> "$GITHUB_OUTPUT"
+          if [ "$DA" != true ]; then
+            echo "::warning::GARMIN_USERNAME oder GARMIN_PASSWORD fehlt. Es wurde nichts gebaut."
+          fi
+
+      - name: Code holen
+        if: steps.secrets.outputs.da == 'true'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: SDK laden
+        if: steps.secrets.outputs.da == 'true'
+        run: |
+          set -euo pipefail
+          go install "github.com/lindell/connect-iq-sdk-manager-cli@$CLI_COMMIT"
+          cli="$(go env GOPATH)/bin/connect-iq-sdk-manager-cli"
+          "$cli" agreement accept --agreement-hash="$AGREEMENT_HASH"
+          "$cli" sdk set "$SDK_VERSION"
+          echo "CLI=$cli" >> "$GITHUB_ENV"
+          echo "SDK_BIN=$("$cli" sdk current-path --bin)" >> "$GITHUB_ENV"
+
+      # Der einzige Schritt mit Zugangsdaten.
+      - name: Gerätedateien laden
+        if: steps.secrets.outputs.da == 'true'
+        env:
+          GARMIN_USERNAME: ${{ secrets.GARMIN_USERNAME }}
+          GARMIN_PASSWORD: ${{ secrets.GARMIN_PASSWORD }}
+        run: |
+          set -euo pipefail
+          trap 'rm -f "$HOME/.Garmin/ConnectIQ/token.json"' EXIT
+          "$CLI" login
+          unset GARMIN_USERNAME GARMIN_PASSWORD
+          "$CLI" device download --device=fr965 --include-fonts
+
+      # Wegwerf-Schlüssel nur für diesen Prüflauf. Der dauerhafte Signaturschlüssel kommt später dazu.
+      - name: Kompilieren
+        if: steps.secrets.outputs.da == 'true'
+        run: |
+          set -euo pipefail
+          key="$RUNNER_TEMP/wegwerf.der"
+          openssl genrsa 4096 2>/dev/null | openssl pkcs8 -topk8 -nocrypt -outform DER -out "$key"
+          mkdir -p bin
+          fehler=0
+          # pub zum Vergleich: gemeinsamer Code darf dort weder Fehler noch neue Warnungen auslösen.
+          for e in eigen pub; do
+            echo "::group::$e"
+            "$SDK_BIN/monkeyc" -f "$e.jungle" -d fr965 -o "bin/$e-fr965.prg" -y "$key" -w || fehler=1
+            echo "::endgroup::"
+          done
+          rm -f "$key"
+          ls -l bin
+          exit "$fehler"
