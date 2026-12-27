@@ -296,7 +296,28 @@ function feinNieMitLuecken(logger as Test.Logger) as Boolean {
     return a && !b && !c;
 }
 
-// Im Gehen darf die Karte nicht aussetzen; bei 12 m/s Abfahrt nur gezählt, dort springt sonst die Karte vom Server ein.
+// Nach dem Tipp bleibt die bisherige Karte stehen, bis die neue Stufe fertig ist.
+(:test)
+function feinZoomOhneLuecke(logger as Test.Logger) as Boolean {
+    FeinTest.reset();
+    var f = MapTest.field(null);
+    FeinTest.walk(f, 8, 47.3515d, 11.0945d);
+    var s = "";
+    var ok = f.shownRange() == 200;
+    for (var z = 0; z < 4; z++) {
+        f.zoomNext();
+        for (var k = 0; k < 5; k++) {
+            s += f.shownRange() + " ";
+            ok = ok && f.shownRange() > 0;
+            FeinTest.walk(f, 1, 47.3515d, 11.0945d);
+        }
+        ok = ok && f.shownRange() == f.mZoom;
+    }
+    logger.debug(s);
+    return ok;
+}
+
+// Die Karte darf nicht aussetzen, weder im Aufstieg noch bei 12 m/s in der Abfahrt.
 (:test)
 function feinBleibtImGehen(logger as Test.Logger) as Boolean {
     FeinTest.reset();
@@ -313,5 +334,5 @@ function feinBleibtImGehen(logger as Test.Logger) as Boolean {
         if (!f.fein()) { ab += 1; }
     }
     logger.debug("Lücken: Aufstieg " + auf + " s, Abfahrt " + ab + " von 60 s");
-    return auf == 0;
+    return auf == 0 && ab == 0;
 }

@@ -15,6 +15,7 @@ class EigenField extends SkimateField {
     var mZoomTick as Number = -1000;
     var mHere as Array? = null;        // Position, nur solange es eine gibt (mLL behält die letzte)
     var mFix as Boolean = false;       // Position gilt jetzt
+    var mFeinMap as Boolean = false;   // gezeigte Karte: Laserdaten (true) oder Server
     var mNote as String = "";          // kurzer Hinweis im Kopf der Karte
     var mNoteTick as Number = -1000;
 
@@ -85,9 +86,19 @@ class EigenField extends SkimateField {
     // Gezeigter Kartenradius, 0 = keine Karte.
     function shownRange() as Number {
         if (mHere == null) { return 0; }
-        if (fein()) { return mZoom; }
+        mFeinMap = fein();
+        if (mFeinMap) { return mZoom; }
         var ll = mHere as Array;
-        return EigenMap.pick(mZoom, ll[0] as Double, ll[1] as Double);
+        var r = EigenMap.pick(mZoom, ll[0] as Double, ll[1] as Double);
+        if (r == mZoom) { return r; }
+        for (var k = EigenMap.ZOOMS.size() - 1; k >= 0; k--) { // bis die neue Stufe fertig ist, bleibt die bisherige stehen
+            var z = EigenMap.ZOOMS[k] as Number;
+            if (Fein.ready(z, ll[0] as Double, ll[1] as Double)) {
+                mFeinMap = true;
+                return z;
+            }
+        }
+        return r;
     }
 
     function onUpdate(dc as Graphics.Dc) as Void {
@@ -126,7 +137,7 @@ class EigenField extends SkimateField {
 
     function drawMap(dc as Graphics.Dc, range as Number, fg as Number) as Void {
         Draw.gLight = false;
-        if (fein()) {
+        if (mFeinMap) {
             Fein.draw(dc, range, mHere as Array, mHeading, fg);
         } else {
             EigenMap.draw(dc, range, mHere as Array, mHeading, fg);
@@ -171,14 +182,14 @@ class EigenField extends SkimateField {
     // Fuß wie SlopeMap.foot; die weite Karte vom Server kennt keinen Auslauf und sagt das auch.
     function drawFoot(dc as Graphics.Dc, range as Number, fg as Number) as Void {
         var src = mBulletin == null ? "" : (mBulletin as Dictionary)["src"] as String;
-        var dem = fein() ? "BEV 10 m" : "Copernicus"; // daran erkennt man auch, welche Karte man sieht
+        var dem = mFeinMap ? "BEV 10 m" : "Copernicus"; // daran erkennt man auch, welche Karte man sieht
         var h = dc.getHeight();
         var y = h * 775 / 1000;
         dc.setColor(Graphics.COLOR_BLACK, Graphics.COLOR_TRANSPARENT);
         dc.fillRectangle(0, y, h, h - y);
         SlopeMap.legend(dc, h / 2, h * 813 / 1000, fg);
         Horizon.line1(dc, "quelle", 0.873, src.length() > 0 ? [src + " · " + dem, dem] : [dem], Horizon.grey(4, fg), Horizon.font(Horizon.F_LABEL));
-        if (fein() || range <= EigenMap.FINE_MAX) {
+        if (mFeinMap || range <= EigenMap.FINE_MAX) {
             SlopeMap.runoutLegend(dc, h * 932 / 1000, fg);
             return;
         }

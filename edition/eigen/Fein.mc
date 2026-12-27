@@ -11,7 +11,7 @@ module Fein {
 
     const T = 80;             // Felder je Kachelseite, wie in eigen_gelaende.py
     const KEINE = 91;         // keine Daten
-    const ROWS_PER_CALL = 12; // Zeilen je Aufruf (Watchdog)
+    const ROWS_PER_CALL = 20; // Zeilen je Aufruf (Watchdog)
     const HALF = [28, 29, 28] as Array<Number>; // halbe Fensterbreite in Feldern je Stufe: Radius und 80 bis 120 m Reserve
 
     // Fenster [stufe, mitteX, mitteY] in Feldern, je Zeile [von, bis, farbe, von, bis, farbe, ...], Farben wie SlopeMap.gCodes
