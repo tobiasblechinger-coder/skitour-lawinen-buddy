@@ -3,9 +3,13 @@
 # Umgang mit den Garmin-Zugangsdaten (Actions Secrets GARMIN_USERNAME und GARMIN_PASSWORD):
 # - Nur der Schritt "Gerätedateien laden" bekommt sie, und nur bis zur Anmeldung.
 # - Das Token wird am Ende dieses Schritts gelöscht, auch bei Fehlern. Danach läuft erst Code aus dem Repo.
-# - Kein Cache. Als Artefakt gibt es nur Simulator-Bilder und Protokolle: Gerätedateien, SDK und Token
-#   verlassen den Runner nicht.
+# - Kein Cache. Als Artefakt gibt es nur Simulator-Bilder, Protokolle, die fertige .iq und einmalig den
+#   verschlüsselten Signaturschlüssel. Gerätedateien, SDK und Token verlassen den Runner nicht.
 # - Kein Start durch Pull Requests. Fremde Aktionen und das Anmelde-Tool sind auf feste Commits gepinnt.
+#
+# Signaturschlüssel (muss für Updates gleich bleiben):
+# - SIGN_PASSPHRASE angelegt, SIGN_KEY noch nicht: Der Job "schluessel" erzeugt ihn und legt ihn verschlüsselt ab.
+# - SIGN_KEY = Text dieser Datei. Damit signiert der letzte Schritt; entschlüsselt liegt er nur dort kurz auf der Platte.
 name: Eigenbau
 
 on:
@@ -36,6 +40,43 @@ env:
   CLI_COMMIT: "ed5d91fbacc05ad561aa448640a539a73b6c6ace"
 
 jobs:
+  # Einmalig: neuer Signaturschlüssel, sofort mit SIGN_PASSPHRASE verschlüsselt. Läuft ohne Code aus dem Repo.
+  schluessel:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Schlüssel erzeugen
+        id: neu
+        env:
+          FEHLT: ${{ secrets.SIGN_PASSPHRASE != '' && secrets.SIGN_KEY == '' }}
+          SIGN_PASSPHRASE: ${{ secrets.SIGN_PASSPHRASE }}
+        run: |
+          set -euo pipefail
+          [ "$FEHLT" = true ] || { echo "Nichts zu tun."; exit 0; }
+          [ "${#SIGN_PASSPHRASE}" -ge 20 ] || { echo "::error::SIGN_PASSPHRASE braucht mindestens 20 Zeichen."; exit 1; }
+          cd "$RUNNER_TEMP"
+          trap 'rm -f sign.der probe.der' EXIT
+          umask 077
+          openssl genrsa 4096 2>/dev/null | openssl pkcs8 -topk8 -nocrypt -outform DER -out sign.der
+          printf '%s\n' "$SIGN_PASSPHRASE" | gpg --batch --quiet --pinentry-mode loopback --passphrase-fd 0 \
+            --symmetric --cipher-algo AES256 --s2k-digest-algo SHA512 --s2k-count 65011712 \
+            --armor -o buddy-schluessel.txt sign.der
+          # Gegenprobe: lässt er sich wieder öffnen?
+          printf '%s\n' "$SIGN_PASSPHRASE" | gpg --batch --quiet --pinentry-mode loopback --passphrase-fd 0 \
+            -o probe.der -d buddy-schluessel.txt
+          cmp sign.der probe.der
+          echo "Kennung (öffentlicher Teil): $(openssl pkey -inform DER -in sign.der -pubout -outform DER | sha256sum | cut -c1-16)"
+          echo "neu=true" >> "$GITHUB_OUTPUT"
+
+      - name: Verschlüsselten Schlüssel ablegen
+        if: steps.neu.outputs.neu == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          path: ${{ runner.temp }}/buddy-schluessel.txt
+          archive: false
+          if-no-files-found: error
+          retention-days: 1
+
   bauen:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
@@ -89,8 +130,8 @@ jobs:
           openssl genrsa 4096 2>/dev/null | openssl pkcs8 -topk8 -nocrypt -outform DER -out "$key"
           mkdir -p bin
           fehler=0
-          # pub zum Vergleich: gemeinsamer Code darf dort weder Fehler noch neue Warnungen auslösen.
-          for e in eigen pub; do
+          # pub und lab zum Vergleich: gemeinsamer Code darf dort weder Fehler noch neue Warnungen auslösen.
+          for e in eigen pub lab; do
             echo "::group::$e"
             "$SDK_BIN/monkeyc" -f "$e.jungle" -d fr965 -o "bin/$e-fr965.prg" -y "$key" -w || fehler=1
             echo "::endgroup::"
@@ -108,7 +149,6 @@ jobs:
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y -qq --no-install-recommends libwebkit2gtk-4.1-0 libsecret-1-0 xvfb imagemagick >/dev/null
-          pip install -q --break-system-packages opencv-python-headless numpy
 
       - name: Tests im Simulator
         if: steps.secrets.outputs.da == 'true'
@@ -129,3 +169,36 @@ jobs:
             sim/*.log
             sim/roh/*.png
           retention-days: 7
+
+      # Erst nach bestandenen Tests. Der einzige Schritt mit dem Signaturschlüssel.
+      - name: Signierte .iq bauen
+        id: iq
+        if: steps.secrets.outputs.da == 'true'
+        env:
+          DA: ${{ secrets.SIGN_KEY != '' && secrets.SIGN_PASSPHRASE != '' }}
+          SIGN_KEY: ${{ secrets.SIGN_KEY }}
+          SIGN_PASSPHRASE: ${{ secrets.SIGN_PASSPHRASE }}
+        run: |
+          set -euo pipefail
+          [ "$DA" = true ] || { echo "::notice::SIGN_KEY fehlt noch, keine signierte .iq."; exit 0; }
+          key="$RUNNER_TEMP/sign.der"
+          trap 'rm -f "$key" "$RUNNER_TEMP/sign.txt"' EXIT
+          umask 077
+          printf '%s\n' "$SIGN_KEY" | tr -d '\r' > "$RUNNER_TEMP/sign.txt"
+          printf '%s\n' "$SIGN_PASSPHRASE" | gpg --batch --quiet --pinentry-mode loopback --passphrase-fd 0 \
+            -o "$key" -d "$RUNNER_TEMP/sign.txt"
+          unset SIGN_KEY SIGN_PASSPHRASE
+          echo "Kennung (öffentlicher Teil): $(openssl pkey -inform DER -in "$key" -pubout -outform DER | sha256sum | cut -c1-16)"
+          git diff --exit-code # gebaut wird genau der eingecheckte Stand
+          "$SDK_BIN/monkeyc" -e -r -f eigen.jungle -o buddy-eigenbau.iq -y "$key" -w
+          sha256sum buddy-eigenbau.iq
+          echo "fertig=true" >> "$GITHUB_OUTPUT"
+
+      - name: .iq ablegen
+        if: steps.iq.outputs.fertig == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          path: buddy-eigenbau.iq
+          archive: false
+          if-no-files-found: error
+          retention-days: 14
