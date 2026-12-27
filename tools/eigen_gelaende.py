@@ -11,7 +11,7 @@ Auslauf (grau) wie server/terrain.py, auf einem 20-m-Raster. Jenseits der Grenze
 leer ("keine Daten"), nur für den Auslauf von dort zählen die Höhen aus dem Copernicus-Modell.
 
 Gitter: x = (lon - lon0) * kx, y = (lat - lat0) * ky, Felder ab der Südwestecke. Stufen 10, 20, 40 m; ab 20 m zählt das
-steilste der vier Felder, eine Lücke bleibt eine Lücke. Kacheln 100 x 100 Felder, Zeilen Süd->Nord.
+steilste der vier Felder, eine Lücke bleibt eine Lücke. Kacheln 80 x 80 Felder (unter 8 KB, sonst warnt monkeyc), Zeilen Süd->Nord.
 Zeichen = 35 + Wert: 0..60 Neigung (mehr = 60), 61..90 Neigung 0..29 im Auslauf, 91 keine Daten.
 """
 import gzip
@@ -23,7 +23,8 @@ import sys
 
 GEBIET = "leutasch"
 LAT0, LON0, NX, NY = 47.31, 10.985, 20, 16   # Südwestecke, Größe in km
-STEP, T, LEVELS = 10, 100, 3
+STEP, T, LEVELS = 10, 80, 3
+KM = 1000 // STEP
 PAD = 60                                     # Rand in Feldern für den Auslauf
 STAND = "20250915"
 BEV = "https://data.bev.gv.at/download/ALS/DTM/" + STAND + "/ALS_DTM_CRS3035RES50000mN%dE%d.tif"
@@ -50,8 +51,8 @@ def hoehen(cache):
     from rasterio.transform import Affine
     from rasterio.warp import Resampling, reproject, transform_bounds
     from rasterio.windows import from_bounds
-    w, h = NX * T + 2 * PAD, NY * T + 2 * PAD
-    west, north = LON0 - PAD * STEP / KX, LAT0 + (NY * T + PAD) * STEP / KY
+    w, h = NX * KM + 2 * PAD, NY * KM + 2 * PAD
+    west, north = LON0 - PAD * STEP / KX, LAT0 + (NY * KM + PAD) * STEP / KY
     ziel = Affine(STEP / KX, 0, west, 0, -STEP / KY, north)
     b = transform_bounds(4326, 3035, west, LAT0 - PAD * STEP / KY, west + w * STEP / KX, north, densify_pts=50)
     summe = np.zeros((h, w), "f4")

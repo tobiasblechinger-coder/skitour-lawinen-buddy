@@ -9,7 +9,7 @@ import Toybox.StringUtil;
 // Um die Position wird ein Fenster gerechnet, je Zeile die Abschnitte gleicher Farbe; gezeichnet wird nur ein fertiges.
 module Fein {
 
-    const T = 100;            // Felder je Kachelseite
+    const T = 80;             // Felder je Kachelseite, wie in eigen_gelaende.py
     const KEINE = 91;         // keine Daten
     const ROWS_PER_CALL = 12; // Zeilen je Aufruf (Watchdog)
     const HALF = [28, 29, 28] as Array<Number>; // halbe Fensterbreite in Feldern je Stufe: Radius und 80 bis 120 m Reserve

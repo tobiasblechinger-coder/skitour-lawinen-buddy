@@ -246,7 +246,7 @@ function feinAlleZoomstufen(logger as Test.Logger) as Boolean {
             if (t > max) { max = t; }
             n += 1;
         } while (!f.fein() && n < 20);
-        s += f.mZoom + " m: " + n + " s, max " + max + " ms; ";
+        s += f.mZoom + " m: " + n + " s, max " + max + " ms, " + System.getSystemStats().usedMemory / 1024 + " kB; ";
         ok = ok && f.fein() && f.shownRange() == f.mZoom && n <= 6;
     }
     logger.debug(s);
