@@ -165,7 +165,7 @@ class EigenField extends SkimateField {
         dc.fillRectangle(0, y, h, h - y);
         SlopeMap.legend(dc, h / 2, h * 813 / 1000, fg);
         Horizon.line1(dc, "quelle", 0.873, src.length() > 0 ? [src + " · Copernicus", "Copernicus"] : ["Copernicus"], Horizon.grey(4, fg), Horizon.font(Horizon.F_LABEL));
-        Horizon.line1(dc, "auslauf", 0.932, ["Auslauf fehlt"], fg, Horizon.font(Horizon.F_LABEL));
+        Horizon.line1(dc, "auslauf", 0.932, ["Auslauf unbekannt"], fg, Horizon.font(Horizon.F_LABEL));
     }
 
     // Keine Karte: sagen, warum, nie eine leere Fläche zeigen. Unten der Bericht wie gewohnt.

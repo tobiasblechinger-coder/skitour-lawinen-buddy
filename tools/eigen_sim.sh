@@ -20,7 +20,7 @@ if [ "$1" = tests ]; then
     exit
 fi
 
-# bild <name> <ansicht> <sekunden> [<sed-Ausdruck für EigenField.mc>]; der Simulator startet je Bild neu, sonst hängt er manchmal
+# bild <name> <ansicht> <sekunden> [<sed-Ausdruck für EigenField.mc>] [tipp]; tipp = 12 s vor dem Bild aufs Display tippen. Der Simulator startet je Bild neu, sonst hängt er manchmal
 bild() {
     local f=edition/eigen/EigenField.mc prg p v
     [ -n "${4:-}" ] && sed -i "$4" "$f"
@@ -30,7 +30,12 @@ bild() {
     for v in 1 2; do
         simulator_neu
         timeout "$3" monkeydo "$prg" $dev >"$out/$1.log" 2>&1 & p=$!
-        sleep $(($3 - 2)); import -window root "$out/roh/$1.png"
+        if [ "${5:-}" = tipp ]; then
+            sleep $(($3 - 14)); xdotool mousemove 341 486 click 1; sleep 12
+        else
+            sleep $(($3 - 2))
+        fi
+        import -window root "$out/roh/$1.png"
         wait $p
         grep -q SCREEN "$out/$1.log" && break
         echo "Versuch $v ohne Ausgabe: $(head -c 200 "$out/$1.log")"
@@ -39,10 +44,8 @@ bild() {
     echo "== $1"; grep -hE '^(SCREEN|LAYOUT (screen|FAIL)|AREA|TERRAIN|TILE|Error|Details|.*(Exception|Watchdog|Overflow))' "$out/$1.log" | sort | uniq -c
 }
 start() { echo "s/{ mZoom = z; }/{ mZoom = $1; }/"; } # Startradius fest, Einstellungen bleiben im Simulator hängen
-bild ohne-gps 5 12
+bild ohne-gps 5 25
 export POS=1
 bild karte-200 5 50 "$(start 200)"
-bild karte-100 5 40 "$(start 100)"
-bild karte-500 5 40 "$(start 500)"
+bild tipp-200-auf-500 5 55 "$(start 200)" tipp
 bild karte-1000 5 40 "$(start 1000)"
-bild warnung 5 40 "s/if (!on) { return null; }/return \"HÖHE PRÜFEN\";/"
