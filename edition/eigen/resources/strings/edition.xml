@@ -1,9 +1,8 @@
 <strings>
     <string id="AppName">Buddy Eigenbau</string>
-    <string id="MapAlwaysTitle">Karte dauerhaft (auch im Gehen)</string>
-    <string id="ToneTitle">Alarmton</string>
-    <string id="VibeTitle">Vibration</string>
-    <string id="MapNumberTitle">Zahl auf der Karte</string>
-    <string id="MapNumberSteepest">Steilster Wert (hier und voraus)</string>
-    <string id="MapNumberHere">Direkt unter mir</string>
+    <string id="ZoomStartTitle">Kartenradius beim Start</string>
+    <string id="Zoom100">100 m</string>
+    <string id="Zoom200">200 m</string>
+    <string id="Zoom500">500 m</string>
+    <string id="Zoom1000">1000 m</string>
 </strings>

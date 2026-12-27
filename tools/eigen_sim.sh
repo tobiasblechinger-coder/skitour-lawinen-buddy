@@ -4,40 +4,45 @@
 set -uo pipefail
 cd "$(dirname "$0")/.."
 dev=fr965; out=sim; mkdir -p "$out/roh"
-simulator >"$out/simulator.log" 2>&1 & sim=$!
+sim=
+simulator_neu() {
+    [ -n "$sim" ] && { kill "$sim" 2>/dev/null; wait "$sim" 2>/dev/null; }
+    simulator >>"$out/simulator.log" 2>&1 & sim=$!
+    sleep 5
+}
 trap 'kill $sim 2>/dev/null' EXIT
-sleep 6
 
 if [ "$1" = tests ]; then
     "$MONKEYC" -f eigen.jungle -d $dev -o "$out/test.prg" -y "$SKIMATE_KEY" -t -w || exit 1
+    simulator_neu
     timeout 90 monkeydo "$out/test.prg" $dev -t 2>&1 | tee "$out/tests.log"
     grep -q '^PASSED' "$out/tests.log" # monkeydo meldet Fehlschläge nicht über den Rückgabewert
     exit
 fi
 
-# bild <name> <ansicht> <fall> <sekunden>
+# bild <name> <ansicht> <sekunden> [<sed-Ausdruck für EigenField.mc>]; der Simulator startet je Bild neu, sonst hängt er manchmal
 bild() {
-    local prg; prg=$(BIN="$out/bin-$1" JUNGLE=eigen.jungle tools/build.sh $dev "$2" "$3" | tail -1)
+    local f=edition/eigen/EigenField.mc prg p v
+    [ -n "${4:-}" ] && sed -i "$4" "$f"
+    prg=$(BIN="$out/bin-$1" JUNGLE=eigen.jungle tools/build.sh $dev "$2" | tail -1)
+    git checkout -q "$f"
     [ -f "$prg" ] || { echo "FEHLT $1: $prg"; return; }
-    timeout "$4" monkeydo "$prg" $dev >"$out/$1.log" 2>&1 & local p=$!
-    # Zwei Bilder im Abstand von 3 s: Hinweise auf der Karte wechseln in diesem Takt mit der Stufe.
-    sleep $(($4 - 6)); import -window root "$out/roh/$1-a.png"
-    sleep 3; import -window root "$out/roh/$1-b.png"
-    wait $p
-    for x in a b; do # Lage der Anzeige im Fenster des Simulators (fr965, 454 x 454)
-        convert "$out/roh/$1-$x.png" -crop 454x454+114+259 +repage "$out/$1-$x.png"
+    for v in 1 2; do
+        simulator_neu
+        timeout "$3" monkeydo "$prg" $dev >"$out/$1.log" 2>&1 & p=$!
+        sleep $(($3 - 2)); import -window root "$out/roh/$1.png"
+        wait $p
+        grep -q SCREEN "$out/$1.log" && break
+        echo "Versuch $v ohne Ausgabe: $(head -c 200 "$out/$1.log")"
     done
-    echo "== $1"; grep -hE '^(SCREEN|LAYOUT (screen|FAIL)|AREA|TERRAIN|Error)' "$out/$1.log" | sort | uniq -c
+    convert "$out/roh/$1.png" -crop 454x454+114+259 +repage "$out/$1.png" # Lage der Anzeige im Fenster
+    echo "== $1"; grep -hE '^(SCREEN|LAYOUT (screen|FAIL)|AREA|TERRAIN|TILE|Error|Details|.*(Exception|Watchdog|Overflow))' "$out/$1.log" | sort | uniq -c
 }
-bild zahl 3 0 14
-bild hang-voraus 2 0 14
-bild hang-oberhalb 2 2 14
-POS=1 bild karte 5 0 45
-# Dieselbe Karte mit der Warnung, die im Test sonst nie auftritt.
-sed -i 's/var mAlertsOff as Boolean = false;/var mAlertsOff as Boolean = true;/' source/SkimateField.mc
-POS=1 bild karte-warnung 5 0 45
-git checkout -q source/SkimateField.mc
-# Zahl direkt unter mir statt steilster Wert.
-sed -i 's/mMapHere = v == 1;/mMapHere = true;/' source/SkimateField.mc
-POS=1 bild karte-hier 5 0 45
-git checkout -q source/SkimateField.mc
+start() { echo "s/{ mZoom = z; }/{ mZoom = $1; }/"; } # Startradius fest, Einstellungen bleiben im Simulator hängen
+bild ohne-gps 5 12
+export POS=1
+bild karte-200 5 50 "$(start 200)"
+bild karte-100 5 40 "$(start 100)"
+bild karte-500 5 40 "$(start 500)"
+bild karte-1000 5 40 "$(start 1000)"
+bild warnung 5 40 "s/if (!on) { return null; }/return \"HÖHE PRÜFEN\";/"

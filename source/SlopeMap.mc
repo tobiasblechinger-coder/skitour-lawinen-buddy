@@ -8,7 +8,7 @@ import Toybox.Math;
 // Position in der Mitte; Maßstab „200 m“ = Abstand Mitte bis Rand.
 module SlopeMap {
 
-    const RANGE_M = 200.0; // Kartenradius in Metern
+    var gRange as Float = 200.0; // Kartenradius in Metern (nur der Eigenbau ändert ihn: Zoom)
     const SUB = 2;         // Teilzellen je Rasterzelle und Richtung
 
     function classColor(deg as Number) as Number {
@@ -25,9 +25,6 @@ module SlopeMap {
     var gLimit as Number = -99;
     var gCodes as ByteArray? = null;
     var gDone as Number = 0;
-    // Letzte fertige Karte; nur sie wird gezeichnet. Im Eigenbau bleibt sie stehen, während das nächste Raster rechnet.
-    var gShownGrid as Array? = null;
-    var gShown as ByteArray? = null;
     var gDrawn as Number = 0; // gezeichnete Zellen im letzten Bild (Modulvariable statt lokal: Stapel knapp)
     const PREP_PER_CALL = 90; // Zellen je Aufruf
 
@@ -39,10 +36,6 @@ module SlopeMap {
             gLimit = limit;
             gCodes = new [n * n * SUB * SUB]b;
             gDone = 0;
-            if (!Edition.OPTIONS) { // eine Karte im Speicher genügt
-                gShownGrid = null;
-                gShown = null;
-            }
         }
         var codes = gCodes as ByteArray;
         var runout = 30; // Grau immer ab 30°: höhere Gefahr darf nie weniger Grau zeigen als niedrigere
@@ -72,28 +65,20 @@ module SlopeMap {
             }
         }
         gDone = end;
-        if (gDone < n * n) { return false; }
-        gShownGrid = grid;
-        gShown = codes;
-        return true;
+        return gDone >= n * n;
     }
 
-    // Reicht die letzte fertige Karte an dieser Position noch bis zum Rand? Lücken sähen aus wie flaches Gelände.
-    function covers(lat as Double, lon as Double, maxM as Float) as Boolean {
-        return gShownGrid != null && Terrain.distance(gShownGrid as Array, lat, lon) <= maxM;
-    }
-
-    // Karte über das ganze runde Display, Rand = RANGE_M. Grund: flach dunkel bzw. hell, Auslauf unter Steilhängen grau.
-    // Zeichnet die letzte fertige Karte; ob es sie gibt und sie hier gilt, prüft SkimateField.mapReady().
-    function draw(dc as Graphics.Dc, pos as Array, heading as Float?, fg as Number) as Void {
+    // Karte über das ganze runde Display, Rand = gRange. Grund: flach dunkel bzw. hell, Auslauf unter Steilhängen grau.
+    function draw(dc as Graphics.Dc, grid as Array, pos as Array, heading as Float?, fg as Number, limit as Number) as Void {
         var c = dc.getWidth() / 2;
+        prepare(grid, limit);
         dc.setColor(fg == Graphics.COLOR_BLACK ? Graphics.COLOR_LT_GRAY : (Horizon.amoled() ? 0x20252C : Graphics.COLOR_BLACK), Graphics.COLOR_TRANSPARENT);
         dc.fillCircle(c, c, c);
-        cells(dc, gShownGrid as Array, pos, heading, c, c, c, fg);
+        cells(dc, grid, pos, heading, c, c, c, fg);
         var th = heading != null ? heading as Float : 0.0;
         ring(dc, c, Math.sin(th) < -0.7 ? -1 : 1, fg);
         // Leere Karte (flaches Gelände) nicht wie einen Fehler aussehen lassen.
-        if (gDrawn == 0) {
+        if (gDrawn == 0 && gDone >= (grid[3] as Number) * (grid[3] as Number)) {
             dc.setColor(fg, Graphics.COLOR_TRANSPARENT);
             dc.drawText(c, c * 135 / 100, Horizon.font(Horizon.F_BOLD), "kein Hang ab 30°", Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
         }
@@ -112,7 +97,7 @@ module SlopeMap {
         dc.setColor(fg, Graphics.COLOR_TRANSPARENT);
         dc.drawCircle(c, c, c / 2);
         dc.setPenWidth(1);
-        label(dc, c + side * c / 2, c, "100 m", font, fg, bg);
+        label(dc, c + side * c / 2, c, (gRange / 2).format("%d") + " m", font, fg, bg);
     }
 
     function label(dc as Graphics.Dc, x as Number, y as Number, s as String, font, fg as Number, bg as Number) as Void {
@@ -163,7 +148,7 @@ module SlopeMap {
     // Farbige Teilzellen, gedreht (eigene Funktion: Stapel des Datenfelds ist knapp).
     function cells(dc as Graphics.Dc, grid as Array, pos as Array, heading as Float?,
                    cx as Number, cy as Number, r as Number, fg as Number) as Void {
-        var codes = gShown as ByteArray;
+        var codes = gCodes as ByteArray;
         gDrawn = 0;
         var lat = pos[0] as Double;
         var lon = pos[1] as Double;
@@ -173,7 +158,7 @@ module SlopeMap {
         var step = (grid[2] as Number).toFloat();
         var n = grid[3] as Number;
         var h = n / 2;
-        var sc = r.toFloat() / RANGE_M;
+        var sc = r.toFloat() / gRange;
         var grey = runoutColor();
         var cols = [0, 0xFFDD00, 0xFF8800, 0xFF0000, 0xAA00FF, grey];
         var th = heading != null ? heading as Float : 0.0;
@@ -195,18 +180,22 @@ module SlopeMap {
                 offs[bb * SUB + aa] = [(de * cth - dn * sth).toNumber(), -(de * sth + dn * cth).toNumber()];
             }
         }
-        var span = (RANGE_M / step).toNumber() + 2;
+        var span = (gRange / step).toNumber() + 2;
         var ic = h + (e / step).toNumber();
         var jc = h + (nn / step).toNumber();
         var ia = ic - span < 0 ? 0 : ic - span;
         var ib = ic + span > n - 1 ? n - 1 : ic + span;
         var ja = jc - span < 0 ? 0 : jc - span;
         var jb = jc + span > n - 1 ? n - 1 : jc + span;
+        var last = gDone;
         var ss = SUB * SUB;
         for (var j = ja; j <= jb; j++) {
             var dn0 = (j - h) * step - nn;
             for (var i = ia; i <= ib; i++) {
                 var k = j * n + i;
+                if (k >= last) {
+                    continue; // noch nicht vorberechnet
+                }
                 var de0 = (i - h) * step - e;
                 var x0 = (de0 * cth - dn0 * sth) * sc;
                 var y0 = (de0 * sth + dn0 * cth) * sc;

@@ -4,5 +4,4 @@ import Toybox.Lang;
 // Lawinenbericht nur von Warndiensten mit belegter Lizenz (Server ?pub=1), sonst „Kein Bericht“; Hangneigung überall.
 module Edition {
     const PUB = true; // true: Server liefert nur lizenzierte Warndienste
-    const OPTIONS = false; // true nur im Eigenbau: Dauerkarte, Ton und Vibration einstellbar
 }

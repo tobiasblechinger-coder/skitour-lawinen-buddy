@@ -80,11 +80,6 @@ class SkimateField extends WatchUi.DataField {
     var mStill as Number = 0;
     var mMove as Number = 0;
     var mMapMode as Boolean = false;
-    // Einstellungen im Eigenbau (Edition.OPTIONS). Diese Startwerte gelten in allen anderen Ausgaben unverändert.
-    var mMapAlways as Boolean = false; // Karte auch im Gehen
-    var mMapHere as Boolean = false;   // Zahl auf der Karte: Neigung direkt hier statt steilster Wert
-    var mToneOn as Boolean = true;
-    var mVibeOn as Boolean = true;
     var mAboveExposed as Boolean = false;
     var mLastAboveAlert as Number = -100000;
     var mLastWetAlert as Number = -100000;
@@ -286,22 +281,10 @@ class SkimateField extends WatchUi.DataField {
         if (t instanceof Number) { mTreeline = t; }
         var d = Application.Properties.getValue("demoMode2");
         if (d instanceof Boolean) { mDemo = d; }
-        if (Edition.OPTIONS) { loadOptions(); }
         mDebugScreen = DEBUG_SCREEN;
         Draw.gDemo = mDemo;
         Horizon.gSrc = mBulletin == null ? "" : Bulletin.sourceTextShort(mBulletin as Dictionary);
         chooseBulletin();
-    }
-
-    function loadOptions() as Void {
-        var v = Application.Properties.getValue("mapAlways");
-        if (v instanceof Boolean) { mMapAlways = v; }
-        v = Application.Properties.getValue("mapNumber");
-        if (v instanceof Number) { mMapHere = v == 1; }
-        v = Application.Properties.getValue("toneOn");
-        if (v instanceof Boolean) { mToneOn = v; }
-        v = Application.Properties.getValue("vibeOn");
-        if (v instanceof Boolean) { mVibeOn = v; }
     }
 
     function compute(info as Activity.Info) as Void {
@@ -413,8 +396,8 @@ class SkimateField extends WatchUi.DataField {
             if (sp == null || sp < 0.5) { mStill += 1; mMove = 0; } else { mMove += 1; mStill = 0; }
             // Nur beim ersten Laden wartet die Karte, sonst sieht im Stehen niemand „Gelände geladen“.
             var first = mTileDoneTick < 0 || mTick - mTileDoneTick < TILE_DONE_S;
-            if (first && loadingNow()) { mMapMode = false; } else if (mMapAlways || mStill >= MAP_STILL_S) { mMapMode = true; }
-            if (!mMapAlways && mMove >= MAP_MOVE_S) { mMapMode = false; }
+            if (first && loadingNow()) { mMapMode = false; } else if (mStill >= MAP_STILL_S) { mMapMode = true; }
+            if (mMove >= MAP_MOVE_S) { mMapMode = false; }
         }
         if (!mDemo && ll != null) { checkAltitude(ll, haveAlt); }
         if (terr != null) {
@@ -563,10 +546,10 @@ class SkimateField extends WatchUi.DataField {
     function present(view as FieldAlert) as Void {
         mFieldAlert = view;
         mFieldAlertTick = mTick;
-        if (mVibeOn && Attention has :vibrate) {
+        if (Attention has :vibrate) {
             Attention.vibrate([new Attention.VibeProfile(80, 400), new Attention.VibeProfile(0, 200), new Attention.VibeProfile(80, 400)]);
         }
-        if (mToneOn && Attention has :playTone) {
+        if (Attention has :playTone) {
             Attention.playTone(Attention.TONE_ALERT_HI);
         }
         if (WatchUi.DataField has :showAlert) {
@@ -645,7 +628,7 @@ class SkimateField extends WatchUi.DataField {
             return;
         }
         // Karte erst zeigen, wenn sie fertig gerechnet ist: Leere Felder sähen aus wie flaches Gelände.
-        if (full && mapReady()) {
+        if (full && mGrid != null && mLL != null && (mGridHere || mDebugScreen == 5) && (mMapMode || mDebugScreen == 5) && SlopeMap.prepare(mGrid as Array, mLimit)) {
             screenMarker("map");
             Draw.checkBegin();
             drawMapView(dc, fg);
@@ -659,16 +642,6 @@ class SkimateField extends WatchUi.DataField {
             screenMarker("main-small");
             drawSmall(dc, fg);
         }
-    }
-
-    // Gibt es eine fertig gerechnete Karte, die an dieser Position bis zum Rand Daten hat?
-    function mapReady() as Boolean {
-        var test = mDebugScreen == 5;
-        if (mGrid == null || mLL == null || !(mMapMode || test)) { return false; }
-        if ((mGridHere || test) && SlopeMap.prepare(mGrid as Array, mLimit)) { return true; }
-        // Eigenbau: Solange das neue Raster rechnet, gilt die letzte fertige Karte weiter, aber nur, wenn auch sie bis zum Rand reicht.
-        var ll = mLL as Array;
-        return Edition.OPTIONS && SlopeMap.covers(ll[0] as Double, ll[1] as Double, MAP_MAX_M);
     }
 
     // Vollbild (Design v6 „Horizont“, source/Horizon.mc): oben das Gelände, unten der amtliche Bericht.
@@ -752,7 +725,7 @@ class SkimateField extends WatchUi.DataField {
     function drawMapView(dc as Graphics.Dc, fg as Number) as Void {
         Draw.gLight = fg == Graphics.COLOR_BLACK;
         Draw.gRim = 0;
-        SlopeMap.draw(dc, mLL as Array, mHeading, fg);
+        SlopeMap.draw(dc, mGrid as Array, mLL as Array, mHeading, fg, mLimit);
         drawMapTop(dc, fg);
         SlopeMap.foot(dc, mBulletin == null ? "" : (mBulletin as Dictionary)["src"] as String, fg);
     }
@@ -765,15 +738,9 @@ class SkimateField extends WatchUi.DataField {
         var gap = tile / 3;
         var font = Horizon.font(Horizon.F_NAME);
         var small = Horizon.font(Horizon.F_BOLD);
-        var deg = mMapHere ? mSlopeHere : mSlopeAhead;
-        var txt = deg == null ? "--" : deg.format("%d") + "°";
+        var txt = mSlopeAhead == null ? "--" : mSlopeAhead.format("%d") + "°";
         // Ohne Bericht ausschreiben: ein Strich allein wirkt wie „keine Gefahr“.
         var name = mBulletin == null ? "Kein Bericht" : Bulletin.levelName(mLevel);
-        var warn = mMapAlways ? mapWarning() : null;
-        if (warn != null) {
-            name = warn;
-            small = Horizon.font(Horizon.F_LABEL);
-        }
         var tw = dc.getTextWidthInPixels(txt, font);
         var nw = dc.getTextWidthInPixels(name, small);
         var tot = tw + gap + tile + gap / 2 + nw;
@@ -785,14 +752,6 @@ class SkimateField extends WatchUi.DataField {
         dc.setColor(fg, Graphics.COLOR_TRANSPARENT);
         Draw.text(dc, "wert", x, y, font, txt, Graphics.TEXT_JUSTIFY_LEFT);
         Draw.text(dc, "stufe", x + tw + gap + tile + gap / 2, y, small, name, Graphics.TEXT_JUSTIFY_LEFT);
-    }
-
-    // Bei Dauerkarte sieht man die Zahlansicht kaum noch: Ihre Warnungen stehen dann hier, im Wechsel mit der Stufe (je 3 s).
-    function mapWarning() as String? {
-        if (mTick % 6 >= 3) { return null; }
-        if (altOff() && mBulletin != null && (!mAlertsOff || mTick % 12 >= 6)) { return "HÖHE PRÜFEN"; }
-        if (mAlertsOff) { return "HINWEISE AUS"; }
-        return mBulletin == null && mStatus.equals("Bericht abgelaufen") ? "ABGELAUFEN" : null;
     }
 
     // Kleines Feld: Stufe als Kachel, Hang voraus und Grenze.

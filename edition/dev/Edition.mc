@@ -4,5 +4,4 @@ import Toybox.Lang;
 // Lawinenbericht aller Warndienste, die der Server kennt.
 module Edition {
     const PUB = false; // true: Server liefert nur lizenzierte Warndienste
-    const OPTIONS = false; // true nur im Eigenbau: Dauerkarte, Ton und Vibration einstellbar
 }
