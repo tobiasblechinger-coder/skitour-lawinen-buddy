@@ -61,7 +61,6 @@ if [ "$1" = messen ]; then # Rechenschritte an den aufwendigsten Stellen des Geb
     m bild 1000 47.33069 11.22470
     m flaechen 500 47.33509 11.22933
     m linien 200 47.38771 11.13623
-    m spur 200 47.38771 11.13623
     m fenster 500 47.33509 11.22933
     m linienfenster 200 47.38771 11.13623
     exit

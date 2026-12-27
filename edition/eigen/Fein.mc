@@ -117,10 +117,6 @@ module Fein {
     function step(range as Number, lat as Double, lon as Double) as Void {
         var lv = level(range);
         var st = stepM(lv);
-        if (here(lat, lon) == null) { // hier gibt es keine Laserdaten
-            stop();
-            return;
-        }
         if (!wants(range, lat, lon)) {
             stop();
             return;

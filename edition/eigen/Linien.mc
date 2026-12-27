@@ -25,9 +25,9 @@ module Linien {
     var gNear as Dictionary<String, ByteArray> = {} as Dictionary<String, ByteArray>; // Kacheln um die Position, höchstens vier
 
     // Rechenbudget je Bild: Reicht es nicht für alle Linien, bleiben nur die dicken (Kosten gemessen mit Meter.mc).
-    const RUN_COST = 150;
-    const SEG_COST = 170;
-    const BUDGET = 170000;
+    const RUN_COST = 160;
+    const SEG_COST = 185;
+    const BUDGET = 140000; // von 240.000; Kopf, Spur und Reserve kommen dazu
     var gAll as Boolean = true;
     var gDrawn as Number = 0;
     var gLabels as Array<Array> = [] as Array<Array>; // Beschriftungen: [höhe, güte, x, y, winkel]

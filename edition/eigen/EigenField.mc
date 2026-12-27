@@ -12,6 +12,7 @@ import Toybox.WatchUi;
 class EigenField extends SkimateField {
 
     const SOURCE_S = 6;     // so lange stehen die Quellen unten: nach dem Start-Hinweis und wenn sich eine ändert
+    const LEAD_M = 30;
     const FLAT_DEG = 5;     // darunter keine Exposition
     const AHEAD_S = 5;      // so lange gehen, dann rückt der Pfeil nach unten; reichen die Daten nicht, erst 10 s später wieder
     const REFETCH_M = 60.0; // feines Raster früher holen als sonst (90 m), damit die Karte im Gehen nicht aussetzt
@@ -73,13 +74,16 @@ class EigenField extends SkimateField {
         }
         var ll = mHere as Array;
         // Je Sekunde nur eines von beiden, sonst greift die Schutzabschaltung (240.000 Rechenschritte je Aufruf).
-        var free = !Fein.wants(mZoom, ll[0] as Double, ll[1] as Double);
+        var to = lead(ll);
+        var free = !Fein.wants(mZoom, to[0] as Double, to[1] as Double);
         if (mLines && fein() && (free || mLinesWait >= 4) && Linien.wants(mZoom, ll[0] as Double, ll[1] as Double, free ? 40 : 90)) {
             mLinesWait = 0;
             Linien.step(mZoom, ll[0] as Double, ll[1] as Double);
+        } else if (Fein.here(ll[0] as Double, ll[1] as Double) == null) { // hier gibt es keine Laserdaten
+            Fein.stop();
         } else {
             mLinesWait += 1;
-            Fein.step(mZoom, ll[0] as Double, ll[1] as Double);
+            Fein.step(mZoom, to[0] as Double, to[1] as Double);
         }
         if (!Fein.busy() && !fein()) { EigenMap.step(mGrid, mZoom, ll[0] as Double, ll[1] as Double); }
         if (mGrid != null && !mFetching && !mTerrFetching && !mTerrFailed && mTick - mTerrLastTry >= TERRAIN_MIN_GAP_S
@@ -91,6 +95,12 @@ class EigenField extends SkimateField {
     function onTimerReset() as Void { // Aktivität gespeichert oder verworfen
         SkimateField.onTimerReset();
         Spur.clear();
+    }
+
+    // Mitte des nächsten Fensters: im Gehen etwas voraus, sonst ist es in schneller Abfahrt beim Fertigwerden schon überholt.
+    function lead(ll as Array) as Array {
+        if (!mAhead || mHead == null) { return ll; }
+        return [(ll[0] as Double) + LEAD_M * Math.cos(mHead as Float) / FeinDaten.KY, (ll[1] as Double) + LEAD_M * Math.sin(mHead as Float) / FeinDaten.KX];
     }
 
     // Pfeil unten oder in der Mitte? Erst nach ein paar Sekunden wechseln, sonst springt das Bild.

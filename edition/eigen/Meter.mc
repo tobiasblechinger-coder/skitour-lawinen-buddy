@@ -33,6 +33,8 @@ module Meter {
     // Am Ende von compute(): erster Schritt eines Fensters samt Laden der Kacheln.
     function calc(f as EigenField, what as String) as Void {
         if (f.mHere == null || !f.fein() || !Linien.ready(f.mZoom)) { return; }
+        gWait += 1;
+        if (gWait < 3) { return; } // die letzte eigene Rechnung nicht mitzählen
         gN += 1;
         var ll = f.mHere as Array;
         if (what.equals("fenster")) {
