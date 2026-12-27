@@ -20,12 +20,12 @@ if [ "$1" = tests ]; then
     exit
 fi
 
-# bild <name> <ansicht> <sekunden> [<sed-Ausdruck für EigenField.mc>] [tipp]; tipp = 12 s vor dem Bild aufs Display tippen. Der Simulator startet je Bild neu, sonst hängt er manchmal
+# bild <name> <ansicht> <sekunden> [<sed-Ausdruck>] [tipp]; tipp = 12 s vor dem Bild aufs Display tippen. Der Simulator startet je Bild neu, sonst hängt er manchmal
 bild() {
-    local f=edition/eigen/EigenField.mc prg p v
-    [ -n "${4:-}" ] && sed -i "$4" "$f"
+    local f="edition/eigen/EigenField.mc source/SkimateField.mc" prg p v
+    [ -n "${4:-}" ] && sed -i "$4" $f
     prg=$(BIN="$out/bin-$1" JUNGLE=eigen.jungle tools/build.sh $dev "$2" | tail -1)
-    git checkout -q "$f"
+    git checkout -q -- $f
     [ -f "$prg" ] || { echo "FEHLT $1: $prg"; return; }
     for v in 1 2; do
         simulator_neu
@@ -46,6 +46,11 @@ bild() {
 start() { echo "s/{ mZoom = z; }/{ mZoom = $1; }/"; } # Startradius fest, Einstellungen bleiben im Simulator hängen
 bild ohne-gps 5 25
 export POS=1
-bild karte-200 5 50 "$(start 200)"
-bild tipp-200-auf-500 5 55 "$(start 200)" tipp
-bild karte-1000 5 40 "$(start 1000)"
+bild gurgl-200 5 45 "$(start 200)" # ohne Laserdaten: Karte vom Server
+ort="s/ll = \[46.87d, 11.03d\];/ll = [47.3515d, 11.0945d];/" # über der Rauthhütte, mit Laserdaten
+alt="s/return mHere != null \&\& Fein.ready/return false \&\& Fein.ready/;s/if (s != null) { mSlopeHere = s; }//;s/Fein.step(mZoom.*//"
+bild alt-200 5 40 "$ort;$alt;$(start 200)"
+bild neu-200 5 30 "$ort;$(start 200)"
+bild neu-100 5 30 "$ort;$(start 100)"
+bild neu-tipp-500 5 45 "$ort;$(start 200)" tipp
+bild neu-1000 5 30 "$ort;$(start 1000)"

@@ -1,6 +1,7 @@
 import Toybox.Activity;
 import Toybox.Lang;
 import Toybox.Position;
+import Toybox.System;
 import Toybox.Test;
 
 // Prüfungen für den Eigenbau, nur in Test-Builds enthalten (monkeyc -t, siehe tools/eigen_sim.sh).
@@ -196,4 +197,120 @@ function ohneEmpfangWeiteKarteAlsErsatz(logger as Test.Logger) as Boolean {
     logger.debug("gezeigt " + r + " Warnung " + f.warning(r));
     MapTest.reset();
     return r == 500;
+}
+
+// --- Laserdaten (Leutasch). Erwartete Werte aus tools/eigen_gelaende.py, mit Python nachgerechnet.
+
+module FeinTest {
+    function walk(f as EigenField, n as Number, lat as Double, lon as Double) as Void {
+        var info = new Activity.Info();
+        info.currentLocation = new Position.Location({ :latitude => lat, :longitude => lon, :format => :degrees });
+        info.currentSpeed = 1.0;
+        info.currentHeading = 0.0;
+        for (var k = 0; k < n; k++) { f.compute(info); }
+    }
+
+    function reset() as Void {
+        MapTest.reset();
+        Fein.stop();
+        Fein.gWin = null;
+    }
+}
+
+(:test)
+function feinNeigungHier(logger as Test.Logger) as Boolean {
+    var a = Fein.here(47.35d, 11.088d);     // Hohe Munde, Ostseite
+    var b = Fein.here(47.367d, 11.165d);    // Weidach
+    var c = Fein.here(47.3535d, 11.101d);   // Rauthhütte, im Auslauf
+    var d = Fein.here(47.44d, 11.05d);      // Deutschland: keine Laserdaten
+    var e = Fein.here(46.87d, 11.03d);      // außerhalb des Gebiets
+    logger.debug(a + " " + b + " " + c + " " + d + " " + e);
+    return a == 52 && b == 2 && c == 13 && d == null && e == null;
+}
+
+(:test)
+function feinAlleZoomstufen(logger as Test.Logger) as Boolean {
+    FeinTest.reset();
+    var f = MapTest.field(null);
+    var s = "";
+    var ok = true;
+    for (var z = 0; z < 4; z++) {
+        f.mZoom = EigenMap.ZOOMS[z] as Number;
+        var n = 0;
+        var max = 0;
+        do {
+            var t = System.getTimer();
+            FeinTest.walk(f, 1, 47.3515d, 11.0945d);
+            t = System.getTimer() - t;
+            if (t > max) { max = t; }
+            n += 1;
+        } while (!f.fein() && n < 20);
+        s += f.mZoom + " m: " + n + " s, max " + max + " ms; ";
+        ok = ok && f.fein() && f.shownRange() == f.mZoom && n <= 6;
+    }
+    logger.debug(s);
+    return ok;
+}
+
+// Fenster und Einzelwert müssen übereinstimmen: gleiche Stelle, gleiche Farbe, nichts gespiegelt oder verschoben.
+(:test)
+function feinKarteStimmtMitWertUeberein(logger as Test.Logger) as Boolean {
+    FeinTest.reset();
+    var f = MapTest.field(null);
+    FeinTest.walk(f, 8, 47.3515d, 11.0945d);
+    if (!f.fein()) { return false; }
+    var w = Fein.gWin as Array<Number>;
+    var falsch = 0;
+    var steil = 0;
+    for (var j = 0; j < 57; j += 7) {
+        for (var i = 0; i < 57; i += 5) {
+            var code = 0;
+            var r = Fein.gRuns[j];
+            for (var k = 0; k < r.size(); k += 3) {
+                if (i >= (r[k] as Number) && i <= (r[k + 1] as Number)) { code = r[k + 2] as Number; }
+            }
+            var v = Fein.here(FeinDaten.LAT0 + ((w[2] - 28 + j) * 10 + 5) / FeinDaten.KY, FeinDaten.LON0 + ((w[1] - 28 + i) * 10 + 5) / FeinDaten.KX);
+            var soll = v >= 45 ? 4 : (v >= 40 ? 3 : (v >= 35 ? 2 : (v >= 30 ? 1 : 0)));
+            if (soll > 0) { steil += 1; }
+            if ((code == 5 ? 0 : code) != soll) { falsch += 1; }
+        }
+    }
+    logger.debug("falsch " + falsch + ", steil " + steil);
+    return falsch == 0 && steil > 5;
+}
+
+(:test)
+function feinNieMitLuecken(logger as Test.Logger) as Boolean {
+    FeinTest.reset();
+    var f = MapTest.field(null);
+    FeinTest.walk(f, 8, 47.428d, 11.245d);  // Leutaschklamm: nächste Lücke in 461 m
+    var a = f.fein();                        // 200 m geht
+    f.mZoom = 500;
+    FeinTest.walk(f, 8, 47.428d, 11.245d);
+    var b = f.fein();                        // 500 m nicht
+    f.mZoom = 200;
+    FeinTest.walk(f, 8, 46.87d, 11.03d);
+    var c = f.fein() || f.shownRange() != 0; // außerhalb, ohne Server: keine Karte
+    logger.debug(a + " " + b + " " + c);
+    return a && !b && !c;
+}
+
+// Im Gehen darf die Karte nicht aussetzen; bei 12 m/s Abfahrt nur gezählt, dort springt sonst die Karte vom Server ein.
+(:test)
+function feinBleibtImGehen(logger as Test.Logger) as Boolean {
+    FeinTest.reset();
+    var f = MapTest.field(null);
+    FeinTest.walk(f, 8, 47.3515d, 11.0945d);
+    var auf = 0;
+    for (var k = 0; k < 150; k++) {
+        FeinTest.walk(f, 1, 47.3515d + k * 1.5 / 111178.0, 11.0945d);
+        if (!f.fein()) { auf += 1; }
+    }
+    var ab = 0;
+    for (var k = 0; k < 60; k++) {
+        FeinTest.walk(f, 1, 47.3535d + k * 12.0 / 111178.0, 11.0945d);
+        if (!f.fein()) { ab += 1; }
+    }
+    logger.debug("Lücken: Aufstieg " + auf + " s, Abfahrt " + ab + " von 60 s");
+    return auf == 0;
 }

@@ -14,6 +14,7 @@ class EigenField extends SkimateField {
     var mZoom as Number = 200;         // gewünschter Kartenradius
     var mZoomTick as Number = -1000;
     var mHere as Array? = null;        // Position, nur solange es eine gibt (mLL behält die letzte)
+    var mFix as Boolean = false;       // Position gilt jetzt
     var mNote as String = "";          // kurzer Hinweis im Kopf der Karte
     var mNoteTick as Number = -1000;
 
@@ -34,20 +35,30 @@ class EigenField extends SkimateField {
     }
 
     function compute(info as Activity.Info) as Void {
+        mFix = DEBUG_POS || (info has :currentLocation && info.currentLocation != null);
         SkimateField.compute(info);
-        var fix = DEBUG_POS || (info has :currentLocation && info.currentLocation != null);
-        mHere = fix ? mLL : null;
+        mHere = mFix ? mLL : null;
         if (mHere == null) { return; }
         var ll = mHere as Array;
-        EigenMap.step(mGrid, mZoom, ll[0] as Double, ll[1] as Double);
+        Fein.step(mZoom, ll[0] as Double, ll[1] as Double);
+        if (!Fein.busy() && !fein()) { EigenMap.step(mGrid, mZoom, ll[0] as Double, ll[1] as Double); }
         if (mGrid != null && !mFetching && !mTerrFetching && !mTerrFailed && mTick - mTerrLastTry >= TERRAIN_MIN_GAP_S
                 && Terrain.distance(mGrid as Array, ll[0] as Double, ll[1] as Double) > REFETCH_M) {
             fetchTerrain(ll);
         }
     }
 
-    // Nichts in Laufrichtung: Überall, wo sonst der Wert voraus steht, steht hier der an der Position.
+    // Zeigt die Karte gerade die Laserdaten aus der App?
+    function fein() as Boolean {
+        return mHere != null && Fein.ready(mZoom, (mHere as Array)[0] as Double, (mHere as Array)[1] as Double);
+    }
+
+    // Neigung hier aus den Laserdaten, wo es sie gibt. Nichts in Laufrichtung: Überall, wo sonst der Wert voraus steht, steht hier der an der Position.
     function slopeHints() as Void {
+        if (mFix && mLL != null && !mDemo && DEBUG_CASE == 0) {
+            var s = Fein.here((mLL as Array)[0] as Double, (mLL as Array)[1] as Double);
+            if (s != null) { mSlopeHere = s; }
+        }
         mSlopeAhead = mSlopeHere;
         SkimateField.slopeHints();
     }
@@ -74,6 +85,7 @@ class EigenField extends SkimateField {
     // Gezeigter Kartenradius, 0 = keine Karte.
     function shownRange() as Number {
         if (mHere == null) { return 0; }
+        if (fein()) { return mZoom; }
         var ll = mHere as Array;
         return EigenMap.pick(mZoom, ll[0] as Double, ll[1] as Double);
     }
@@ -114,7 +126,11 @@ class EigenField extends SkimateField {
 
     function drawMap(dc as Graphics.Dc, range as Number, fg as Number) as Void {
         Draw.gLight = false;
-        EigenMap.draw(dc, range, mHere as Array, mHeading, fg);
+        if (fein()) {
+            Fein.draw(dc, range, mHere as Array, mHeading, fg);
+        } else {
+            EigenMap.draw(dc, range, mHere as Array, mHeading, fg);
+        }
         drawTop(dc, warning(range), fg);
         drawFoot(dc, range, fg);
     }
@@ -152,19 +168,20 @@ class EigenField extends SkimateField {
         return mBulletin == null && mStatus.equals("Bericht abgelaufen") ? "ABGELAUFEN" : null;
     }
 
-    // Fuß wie SlopeMap.foot; die weite Karte kennt keinen Auslauf und sagt das auch.
+    // Fuß wie SlopeMap.foot; die weite Karte vom Server kennt keinen Auslauf und sagt das auch.
     function drawFoot(dc as Graphics.Dc, range as Number, fg as Number) as Void {
         var src = mBulletin == null ? "" : (mBulletin as Dictionary)["src"] as String;
-        if (range <= EigenMap.FINE_MAX) {
-            SlopeMap.foot(dc, src, fg);
-            return;
-        }
+        var dem = fein() ? "BEV 10 m" : "Copernicus"; // daran erkennt man auch, welche Karte man sieht
         var h = dc.getHeight();
         var y = h * 775 / 1000;
         dc.setColor(Graphics.COLOR_BLACK, Graphics.COLOR_TRANSPARENT);
         dc.fillRectangle(0, y, h, h - y);
         SlopeMap.legend(dc, h / 2, h * 813 / 1000, fg);
-        Horizon.line1(dc, "quelle", 0.873, src.length() > 0 ? [src + " · Copernicus", "Copernicus"] : ["Copernicus"], Horizon.grey(4, fg), Horizon.font(Horizon.F_LABEL));
+        Horizon.line1(dc, "quelle", 0.873, src.length() > 0 ? [src + " · " + dem, dem] : [dem], Horizon.grey(4, fg), Horizon.font(Horizon.F_LABEL));
+        if (fein() || range <= EigenMap.FINE_MAX) {
+            SlopeMap.runoutLegend(dc, h * 932 / 1000, fg);
+            return;
+        }
         Horizon.line1(dc, "auslauf", 0.932, ["Auslauf unbekannt"], fg, Horizon.font(Horizon.F_LABEL));
     }
 
@@ -173,7 +190,7 @@ class EigenField extends SkimateField {
         Draw.gLight = false;
         var why = "Warte auf GPS";
         if (mHere != null) {
-            why = (mTerrFetching || mTileFetching || SlopeMap.gGrid != EigenMap.gFineGrid || EigenMap.gNewGrid != null) ? "Karte lädt …" : "Keine Karte";
+            why = (Fein.busy() || mTerrFetching || mTileFetching || SlopeMap.gGrid != EigenMap.gFineGrid || EigenMap.gNewGrid != null) ? "Karte lädt …" : "Keine Karte";
         }
         if (mHere != null) {
             Horizon.row(dc, "status", 0.2, [mBulletin == null ? mStatus : (mBulletin as Dictionary)["name"] as String, statusShort()], Horizon.grey(3, fg));
