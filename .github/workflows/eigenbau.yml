@@ -131,6 +131,7 @@ jobs:
           openssl genrsa 4096 2>/dev/null | openssl pkcs8 -topk8 -nocrypt -outform DER -out "$key"
           mkdir -p bin
           python3 tools/eigen_gelaende.py paket
+          grep -rioE '"[a-z]*watchdog[a-z]*"[^,}]*' "$HOME/.Garmin/ConnectIQ/Devices/fr965/" --include=*.json | sed "s/.*json://" | sort -u || true
           fehler=0
           # pub und lab zum Vergleich: gemeinsamer Code darf dort weder Fehler noch neue Warnungen auslösen.
           for e in eigen pub lab; do

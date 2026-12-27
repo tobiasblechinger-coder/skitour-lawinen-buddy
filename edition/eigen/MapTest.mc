@@ -336,3 +336,24 @@ function feinBleibtImGehen(logger as Test.Logger) as Boolean {
     logger.debug("Lücken: Aufstieg " + auf + " s, Abfahrt " + ab + " von 60 s");
     return auf == 0 && ab == 0;
 }
+
+// Drehung: Zittern bleibt weg, eine Drehung kommt an, eine Kehre schnell, auch über Norden hinweg.
+(:test)
+function drehungRuhig(logger as Test.Logger) as Boolean {
+    var h = 0.0 as Float?;
+    for (var k = 0; k < 20; k++) { h = Sicht.smooth(h, k % 2 == 0 ? 0.07 : -0.07, 0); }
+    if (h != 0.0) { logger.debug("zittert " + h); return false; }
+    var max = 0.0;
+    for (var k = 0; k < 8; k++) { // 40° Drehung
+        var o = h as Float;
+        h = Sicht.smooth(h, 0.7, 0);
+        if ((h as Float) - o > max) { max = (h as Float) - o; }
+    }
+    logger.debug("nach 8 s " + h + ", größter Schritt " + max);
+    if (((h as Float) - 0.7).abs() > 0.09 || max > 0.45) { return false; }
+    var a = Sicht.smooth(h, 3.0, 0); // Ausreißer: erste Messung zählt nicht
+    var b = Sicht.smooth(h, 3.0, 1);
+    var c = Sicht.smooth(3.1, -3.0, 0) as Float; // über Süden, 10°
+    logger.debug(a + " " + b + " " + c);
+    return a == h && b == 3.0 && (c > 3.1 || c < -3.0) && Sicht.smooth(null, 1.0, 0) == 1.0 && Sicht.smooth(1.0, null, 0) == null;
+}

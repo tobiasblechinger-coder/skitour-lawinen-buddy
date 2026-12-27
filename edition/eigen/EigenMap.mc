@@ -190,20 +190,18 @@ module EigenMap {
         return b;
     }
 
-    // Zeichnet die fertige Karte mit den Mitteln von SlopeMap. Dessen Arbeitsstand wird dafür kurz ausgetauscht.
-    function draw(dc as Graphics.Dc, range as Number, pos as Array, heading as Float?, fg as Number) as Void {
-        var save = [SlopeMap.gGrid, SlopeMap.gLimit, SlopeMap.gCodes, SlopeMap.gDone];
+    // Zeichnet die Flächen der fertigen Karte mit den Mitteln von SlopeMap, Position in der Bildmitte. Dessen Arbeitsstand wird
+    // dafür kurz ausgetauscht. false = nichts zu zeichnen.
+    function draw(dc as Graphics.Dc, range as Number, pos as Array, heading as Float?) as Boolean {
+        var save = [SlopeMap.gCodes, SlopeMap.gDone];
         var fine = range <= FINE_MAX;
         var grid = (fine ? gFineGrid : gWideGrid) as Array;
-        SlopeMap.gGrid = grid;
-        SlopeMap.gLimit = 0;
         SlopeMap.gCodes = fine ? gFineCodes : gWideCodes;
         SlopeMap.gDone = (grid[3] as Number) * (grid[3] as Number);
         SlopeMap.gRange = range.toFloat();
-        SlopeMap.draw(dc, grid, pos, heading, fg, 0);
-        SlopeMap.gGrid = save[0] as Array?;
-        SlopeMap.gLimit = save[1] as Number;
-        SlopeMap.gCodes = save[2] as ByteArray?;
-        SlopeMap.gDone = save[3] as Number;
+        SlopeMap.cells(dc, grid, pos, heading, Sicht.gC, Sicht.gC, Sicht.gC, Graphics.COLOR_WHITE);
+        SlopeMap.gCodes = save[0] as ByteArray?;
+        SlopeMap.gDone = save[1] as Number;
+        return SlopeMap.gDrawn > 0;
     }
 }

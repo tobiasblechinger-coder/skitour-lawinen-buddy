@@ -9,6 +9,7 @@ import Toybox.WatchUi;
 // keine Vollbild-Hinweise. Laden, Bericht und Stufe kommen unverändert aus SkimateField.
 class EigenField extends SkimateField {
 
+    const SOURCE_S = 6;     // so lange stehen die Quellen unten: nach dem Start-Hinweis und wenn sich eine ändert
     const REFETCH_M = 60.0; // feines Raster früher holen als sonst (90 m), damit die Karte im Gehen nicht aussetzt
 
     var mZoom as Number = 200;         // gewünschter Kartenradius
@@ -16,6 +17,10 @@ class EigenField extends SkimateField {
     var mHere as Array? = null;        // Position, nur solange es eine gibt (mLL behält die letzte)
     var mFix as Boolean = false;       // Position gilt jetzt
     var mFeinMap as Boolean = false;   // gezeigte Karte: Laserdaten (true) oder Server
+    var mHead as Float? = null;        // geglättete Blickrichtung
+    var mTurns as Number = 0;          // so oft hintereinander lag die Messung weit daneben (Kehre)
+    var mSource as String = "";        // zuletzt gezeigte Quellen
+    var mSourceTick as Number = -1000;
     var mNote as String = "";          // kurzer Hinweis im Kopf der Karte
     var mNoteTick as Number = -1000;
 
@@ -40,6 +45,10 @@ class EigenField extends SkimateField {
         SkimateField.compute(info);
         mHere = mFix ? mLL : null;
         if (mHere == null) { return; }
+        var hd = mHeading as Float?;
+        var h = Sicht.smooth(mHead, hd, mTurns);
+        mTurns = (mHead != null && hd != null && Sicht.diff(mHead as Float, hd as Float).abs() > 1.05) ? mTurns + 1 : 0;
+        mHead = h;
         var ll = mHere as Array;
         Fein.step(mZoom, ll[0] as Double, ll[1] as Double);
         if (!Fein.busy() && !fein()) { EigenMap.step(mGrid, mZoom, ll[0] as Double, ll[1] as Double); }
@@ -135,18 +144,17 @@ class EigenField extends SkimateField {
         if (mTick >= 5 && mTick % 3 == 2) { Draw.checkEnd(range > 0 ? "map" + range : "no-map"); }
     }
 
+    // Karte bis zum Rand: Grund schwarz = flach, grau = Auslauf unter einem Steilhang.
     function drawMap(dc as Graphics.Dc, range as Number, fg as Number) as Void {
         Draw.gLight = false;
-        if (mFeinMap) {
-            Fein.draw(dc, range, mHere as Array, mHeading, fg);
-        } else {
-            EigenMap.draw(dc, range, mHere as Array, mHeading, fg);
-        }
+        Sicht.set(dc, range, mHead, false);
+        var any = mFeinMap ? Fein.draw(dc, mHere as Array) : EigenMap.draw(dc, range, mHere as Array, mHead);
+        Sicht.overlay(dc, mHead, !any);
         drawTop(dc, warning(range), fg);
-        drawFoot(dc, range, fg);
+        drawSource(dc, range, fg);
     }
 
-    // Kopf: Neigung hier, Gefahrenstufe, Name der Stufe oder eine Warnung.
+    // Kopf: Neigung hier und Gefahrenstufe, dazu nur bei Bedarf eine Warnung.
     function drawTop(dc as Graphics.Dc, warn as String?, fg as Number) as Void {
         var h = dc.getHeight();
         var y = h * 15 / 100;
@@ -156,9 +164,9 @@ class EigenField extends SkimateField {
         var small = Horizon.font(warn != null ? Horizon.F_LABEL : Horizon.F_BOLD);
         var txt = mSlopeHere == null ? "--" : (mSlopeHere as Number).format("%d") + "°";
         // Ohne Bericht ausschreiben: ein Strich allein wirkt wie „keine Gefahr“.
-        var name = warn != null ? warn as String : (mBulletin == null ? "Kein Bericht" : Bulletin.levelName(mLevel));
+        var name = warn != null ? warn as String : (mBulletin == null ? "Kein Bericht" : "");
         var tw = dc.getTextWidthInPixels(txt, font);
-        var tot = tw + gap + tile + gap / 2 + dc.getTextWidthInPixels(name, small);
+        var tot = tw + gap + tile + (name.length() > 0 ? gap / 2 + dc.getTextWidthInPixels(name, small) : 0);
         var ph = dc.getFontHeight(font) * 95 / 100;
         var x = (dc.getWidth() - tot) / 2;
         dc.setColor(Graphics.COLOR_BLACK, Graphics.COLOR_TRANSPARENT);
@@ -176,24 +184,25 @@ class EigenField extends SkimateField {
         if (range != mZoom && (on || mTick - mZoomTick < 3)) { return "LÄDT " + mZoom + " m"; }
         if (!on) { return null; }
         if (altOff() && mBulletin != null) { return "HÖHE PRÜFEN"; }
+        if (!mFeinMap && mTick % 30 < 3) { return "GROBE KARTE"; } // größere Felder, ab 500 m ohne Auslauf: immer wieder sagen
         return mBulletin == null && mStatus.equals("Bericht abgelaufen") ? "ABGELAUFEN" : null;
     }
 
-    // Fuß wie SlopeMap.foot; die weite Karte vom Server kennt keinen Auslauf und sagt das auch.
-    function drawFoot(dc as Graphics.Dc, range as Number, fg as Number) as Void {
-        var src = mBulletin == null ? "" : (mBulletin as Dictionary)["src"] as String;
-        var dem = mFeinMap ? "BEV 10 m" : "Copernicus"; // daran erkennt man auch, welche Karte man sieht
-        var h = dc.getHeight();
-        var y = h * 775 / 1000;
-        dc.setColor(Graphics.COLOR_BLACK, Graphics.COLOR_TRANSPARENT);
-        dc.fillRectangle(0, y, h, h - y);
-        SlopeMap.legend(dc, h / 2, h * 813 / 1000, fg);
-        Horizon.line1(dc, "quelle", 0.873, src.length() > 0 ? [src + " · " + dem, dem] : [dem], Horizon.grey(4, fg), Horizon.font(Horizon.F_LABEL));
-        if (mFeinMap || range <= EigenMap.FINE_MAX) {
-            SlopeMap.runoutLegend(dc, h * 932 / 1000, fg);
-            return;
+    // Quellen von Bericht und Höhendaten: nur kurz am unteren Rand, nach dem Start und wenn sich etwas ändert.
+    function drawSource(dc as Graphics.Dc, range as Number, fg as Number) as Void {
+        var a = mBulletin == null ? "" : (mBulletin as Dictionary)["src"] as String;
+        var b = mFeinMap ? "Höhen: BEV" : (range <= EigenMap.FINE_MAX ? "Höhen: Copernicus" : "Auslauf unbekannt");
+        if (!mSource.equals(a + b)) {
+            mSource = a + b;
+            mSourceTick = mTick;
         }
-        Horizon.line1(dc, "auslauf", 0.932, ["Auslauf unbekannt"], fg, Horizon.font(Horizon.F_LABEL));
+        if (mTick - mSourceTick >= SOURCE_S) { return; }
+        var h = dc.getHeight();
+        var font = Horizon.font(Horizon.F_LABEL);
+        dc.setColor(Graphics.COLOR_BLACK, Graphics.COLOR_TRANSPARENT);
+        dc.fillRectangle(0, h * 81 / 100, h, h);
+        Horizon.line1(dc, "quelle", 0.85, a.length() > 0 ? ["Bericht: " + a, a] : [mStatus, ""], fg, font);
+        Horizon.line1(dc, "hoehen", 0.92, [b], Horizon.grey(4, fg), font);
     }
 
     // Keine Karte: sagen, warum, nie eine leere Fläche zeigen. Unten der Bericht wie gewohnt.

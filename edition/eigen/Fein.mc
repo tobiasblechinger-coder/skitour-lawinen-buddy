@@ -28,9 +28,6 @@ module Fein {
     var gHere as ByteArray? = null; // Kachel der Position
 
     var gLut as ByteArray? = null;  // Wert -> Farbe, 9 = keine Daten
-    var gCos as Float = 1.0;
-    var gSin as Float = 0.0;
-    var gScale as Float = 1.0;
     var gDrawn as Number = 0;
 
     function level(range as Number) as Number {
@@ -174,56 +171,43 @@ module Fein {
         return out;
     }
 
-    // Wie SlopeMap.draw, nur aus dem Fenster.
-    function draw(dc as Graphics.Dc, range as Number, pos as Array, heading as Float?, fg as Number) as Void {
-        var c = dc.getWidth() / 2;
-        var th = heading != null ? heading as Float : 0.0;
-        dc.setColor(0x20252C, Graphics.COLOR_TRANSPARENT);
-        dc.fillCircle(c, c, c);
-        gCos = Math.cos(th).toFloat();
-        gSin = Math.sin(th).toFloat();
-        gScale = c.toFloat() / range;
+    // Farbige Flächen aus dem Fenster, Blick aus Sicht. false = nichts zu zeichnen.
+    function draw(dc as Graphics.Dc, pos as Array) as Boolean {
         gDrawn = 0;
-        cells(dc, range.toFloat(), c, xOf(pos[1] as Double), yOf(pos[0] as Double));
-        SlopeMap.gRange = range.toFloat();
-        SlopeMap.ring(dc, c, Math.sin(th) < -0.7 ? -1 : 1, fg);
-        if (gDrawn == 0) {
-            dc.setColor(fg, Graphics.COLOR_TRANSPARENT);
-            dc.drawText(c, c * 135 / 100, Horizon.font(Horizon.F_BOLD), "kein Hang ab 30°", Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
-        }
-        SlopeMap.north(dc, c, th, fg);
-        SlopeMap.drawMe(dc, c, c, c / 9, heading != null ? 0.0 : null, fg);
+        cells(dc, Sicht.gRange.toFloat(), xOf(pos[1] as Double), yOf(pos[0] as Double));
+        return gDrawn > 0;
     }
 
-    function cells(dc as Graphics.Dc, r as Float, c as Number, px as Double, py as Double) as Void {
+    function cells(dc as Graphics.Dc, r as Float, px as Double, py as Double) as Void {
         var w = gWin as Array<Number>;
         var st = stepM(w[0]);
         var half = HALF[w[0]];
         var x0 = ((w[1] - half) * st - px).toFloat(); // Südwestecke des Fensters, Meter ab Position
         var y0 = ((w[2] - half) * st - py).toFloat();
         var cols = [0, 0xFFDD00, 0xFF8800, 0xFF0000, 0xAA00FF, SlopeMap.runoutColor()];
-        var eps = 0.7 / gScale; // hauchdünne Überlappung gegen Ritzen zwischen gedrehten Zeilen
+        var eps = 0.7 / Sicht.gScale; // hauchdünne Überlappung gegen Ritzen zwischen gedrehten Zeilen
         for (var j = 0; j < gRuns.size(); j++) {
             var ya = y0 + j * st;
             var yb = ya + st;
-            var ym = ya > 0 ? ya : (yb < 0 ? -yb : 0.0);
+            var lo = ya - Sicht.gNc;
+            var ym = lo > 0 ? lo : (lo + st < 0 ? -lo - st : 0.0); // Abstand der Zeile von der Bildmitte
             if (ym >= r) { continue; }
             var lim = Math.sqrt(r * r - ym * ym).toFloat() + 2;
             var runs = gRuns[j];
             for (var k = 0; k < runs.size(); k += 3) {
                 var xa = x0 + (runs[k] as Number) * st;
                 var xb = x0 + ((runs[k + 1] as Number) + 1) * st + eps;
-                if (xa < -lim) { xa = -lim; }
-                if (xb > lim) { xb = lim; }
+                if (xa < Sicht.gEc - lim) { xa = Sicht.gEc - lim; }
+                if (xb > Sicht.gEc + lim) { xb = Sicht.gEc + lim; }
                 if (xa >= xb) { continue; }
                 dc.setColor(cols[runs[k + 2] as Number] as Number, Graphics.COLOR_TRANSPARENT);
-                dc.fillPolygon([point(xa, ya, c), point(xb, ya, c), point(xb, yb + eps, c), point(xa, yb + eps, c)]);
+                dc.fillPolygon([point(xa, ya), point(xb, ya), point(xb, yb + eps), point(xa, yb + eps)]);
                 gDrawn += 1;
             }
         }
     }
 
-    function point(e as Float, n as Float, c as Number) as Graphics.Point2D {
-        return [Math.round(c + (e * gCos - n * gSin) * gScale).toNumber(), Math.round(c - (e * gSin + n * gCos) * gScale).toNumber()];
+    function point(e as Float, n as Float) as Graphics.Point2D {
+        return [Sicht.px(e, n), Sicht.py(e, n)];
     }
 }

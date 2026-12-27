@@ -48,9 +48,7 @@ bild ohne-gps 5 25
 export POS=1
 bild gurgl-200 5 45 "$(start 200)" # ohne Laserdaten: Karte vom Server
 ort="s/ll = \[46.87d, 11.03d\];/ll = [47.3515d, 11.0945d];/" # über der Rauthhütte, mit Laserdaten
-alt="s/return mHere != null \&\& Fein.ready/return false \&\& Fein.ready/;s/if (s != null) { mSlopeHere = s; }//;s/Fein.step(mZoom.*//"
-bild alt-200 5 40 "$ort;$alt;$(start 200)"
 bild neu-200 5 30 "$ort;$(start 200)"
-bild neu-100 5 30 "$ort;$(start 100)"
 bild neu-tipp-500 5 45 "$ort;$(start 200)" tipp
 bild neu-1000 5 30 "$ort;$(start 1000)"
+bild quellen 5 30 "$ort;$(start 200);s/const SOURCE_S = 6;/const SOURCE_S = 600;/"
