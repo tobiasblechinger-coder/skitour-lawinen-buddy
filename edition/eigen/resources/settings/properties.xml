@@ -1,0 +1,6 @@
+<properties>
+    <property id="mapAlways" type="boolean">true</property>
+    <property id="mapNumber" type="number">0</property>
+    <property id="toneOn" type="boolean">false</property>
+    <property id="vibeOn" type="boolean">true</property>
+</properties>

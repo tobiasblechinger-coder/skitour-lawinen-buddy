@@ -1,0 +1,9 @@
+<strings>
+    <string id="AppName">Buddy Eigenbau</string>
+    <string id="MapAlwaysTitle">Karte dauerhaft (auch im Gehen)</string>
+    <string id="ToneTitle">Alarmton</string>
+    <string id="VibeTitle">Vibration</string>
+    <string id="MapNumberTitle">Zahl auf der Karte</string>
+    <string id="MapNumberSteepest">Steilster Wert (hier und voraus)</string>
+    <string id="MapNumberHere">Direkt unter mir</string>
+</strings>

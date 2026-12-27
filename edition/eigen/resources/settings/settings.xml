@@ -1,0 +1,20 @@
+<settings>
+    <setting propertyKey="@Properties.mapAlways" title="@Strings.MapAlwaysTitle">
+        <settingConfig type="boolean"/>
+    </setting>
+    <setting propertyKey="@Properties.mapNumber" title="@Strings.MapNumberTitle">
+        <settingConfig type="list">
+            <listEntry value="0">@Strings.MapNumberSteepest</listEntry>
+            <listEntry value="1">@Strings.MapNumberHere</listEntry>
+        </settingConfig>
+    </setting>
+    <setting propertyKey="@Properties.toneOn" title="@Strings.ToneTitle">
+        <settingConfig type="boolean"/>
+    </setting>
+    <setting propertyKey="@Properties.vibeOn" title="@Strings.VibeTitle">
+        <settingConfig type="boolean"/>
+    </setting>
+    <setting propertyKey="@Properties.treelineM" title="@Strings.TreelineTitle">
+        <settingConfig type="numeric" min="800" max="2600"/>
+    </setting>
+</settings>

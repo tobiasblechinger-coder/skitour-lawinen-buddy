@@ -1,0 +1,3 @@
+project.manifest = manifest-eigen.xml
+base.sourcePath = source;edition/eigen
+base.resourcePath = resources;edition/eigen/resources
