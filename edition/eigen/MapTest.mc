@@ -304,7 +304,7 @@ function feinKarteStimmtMitWertUeberein(logger as Test.Logger) as Boolean {
             var code = 0;
             var r = Fein.gRuns[j];
             for (var k = 0; k < r.size(); k += 3) {
-                if (i >= (r[k] as Number) && i <= (r[k + 1] as Number)) { code = r[k + 2] as Number; }
+                if (i >= (r[k] as Number) && i <= (r[k + 1] as Number)) { code = r[k + 2] as Number; break; } // innere Abschnitte stehen vorn
             }
             var v = Fein.here(FeinDaten.LAT0 + ((w[2] - 35 + j) * 10 + 5) / FeinDaten.KY, FeinDaten.LON0 + ((w[1] - 35 + i) * 10 + 5) / FeinDaten.KX);
             var soll = v >= 45 ? 4 : (v >= 40 ? 3 : (v >= 35 ? 2 : (v >= 30 ? 1 : 0)));

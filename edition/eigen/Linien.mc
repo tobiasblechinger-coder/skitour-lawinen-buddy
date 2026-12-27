@@ -24,6 +24,11 @@ module Linien {
     var gTiles as Dictionary<String, ByteArray> = {} as Dictionary<String, ByteArray>;
     var gNear as Dictionary<String, ByteArray> = {} as Dictionary<String, ByteArray>; // Kacheln um die Position, höchstens vier
 
+    // Rechenbudget je Bild: Reicht es nicht für alle Linien, bleiben nur die dicken (Kosten gemessen mit Meter.mc).
+    const RUN_COST = 150;
+    const SEG_COST = 170;
+    const BUDGET = 170000;
+    var gAll as Boolean = true;
     var gDrawn as Number = 0;
     var gLabels as Array<Array> = [] as Array<Array>; // Beschriftungen: [höhe, güte, x, y, winkel]
 
@@ -78,13 +83,13 @@ module Linien {
         return Math.sqrt(dx * dx + dy * dy).toFloat();
     }
 
-    function wants(range as Number, lat as Double, lon as Double) as Boolean {
-        return !ready(range) || Fein.here(lat, lon) != null && off(gWin as Array<Number>, lat, lon) > 40;
+    function wants(range as Number, lat as Double, lon as Double, m as Number) as Boolean {
+        return !ready(range) || Fein.here(lat, lon) != null && off(gWin as Array<Number>, lat, lon) > m;
     }
 
     function step(range as Number, lat as Double, lon as Double) as Void {
         var lv = Fein.level(range);
-        if (!wants(range, lat, lon)) {
+        if (!wants(range, lat, lon, 40)) {
             stop();
             return;
         }
@@ -248,6 +253,13 @@ module Linien {
         var r = Sicht.gRange.toFloat();
         gLabels = [] as Array<Array>;
         gDrawn = 0;
+        var n = 0; // sichtbare Strecken, geschätzt
+        for (var j = 0; j < gRows.size(); j++) {
+            var d = (y0 + (j + 0.5) * st - Sicht.gNc) / r;
+            if (d > -1 && d < 1) { n += gRows[j].size() * Math.sqrt(1 - d * d); }
+        }
+        n = n * r / (7 * half * st);
+        gAll = Fein.gDrawn * RUN_COST + n * SEG_COST < BUDGET;
         for (var j = 0; j < gRows.size(); j++) {
             var ya = y0 + j * st;
             var lo = ya - Sicht.gNc;
@@ -265,12 +277,15 @@ module Linien {
     // Eine Zeile: rx, ry linkes Ende, ux, uy Schritt nach Osten (nach Norden: uy, -ux), min, max sichtbare Spalten.
     function line1(dc as Graphics.Dc, b as ByteArray, rx as Float, ry as Float, ux as Float, uy as Float, min as Float, max as Float, every as Number) as Void {
         var pen = -1;
+        var all = gAll;
         var drawn = 0;
         var n = b.size();
         for (var k = 0; k < n; k += 7) {
             var i = b[k];
             if (i < min) { continue; }
             if (i > max) { break; }
+            var f = b[k + 6];
+            if (!all && f < 4) { continue; }
             i *= 200;
             var e = i + b[k + 1];
             var m = b[k + 2];
@@ -280,7 +295,6 @@ module Linien {
             m = b[k + 4];
             var bx = rx + e * ux + m * uy;
             var by = ry + e * uy - m * ux;
-            var f = b[k + 6];
             if ((f & 5) != pen) {
                 pen = f & 5;
                 dc.setColor((f & 1) != 0 ? Graphics.COLOR_BLACK : 0xC9D1DB, Graphics.COLOR_TRANSPARENT);

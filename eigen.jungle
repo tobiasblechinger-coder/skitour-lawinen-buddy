@@ -1,3 +1,4 @@
 project.manifest = manifest-eigen.xml
 base.sourcePath = source;edition/eigen
 base.resourcePath = resources;edition/eigen/resources;edition/eigen/gen/resources
+project.optimization = 2p

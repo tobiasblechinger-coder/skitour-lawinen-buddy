@@ -73,7 +73,8 @@ class EigenField extends SkimateField {
         }
         var ll = mHere as Array;
         // Je Sekunde nur eines von beiden, sonst greift die Schutzabschaltung (240.000 Rechenschritte je Aufruf).
-        if (mLines && fein() && Linien.wants(mZoom, ll[0] as Double, ll[1] as Double) && (mLinesWait >= 4 || !Fein.wants(mZoom, ll[0] as Double, ll[1] as Double))) {
+        var free = !Fein.wants(mZoom, ll[0] as Double, ll[1] as Double);
+        if (mLines && fein() && (free || mLinesWait >= 4) && Linien.wants(mZoom, ll[0] as Double, ll[1] as Double, free ? 40 : 90)) {
             mLinesWait = 0;
             Linien.step(mZoom, ll[0] as Double, ll[1] as Double);
         } else {

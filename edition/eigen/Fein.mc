@@ -11,7 +11,7 @@ module Fein {
 
     const T = 80;             // Felder je Kachelseite, wie in eigen_gelaende.py
     const KEINE = 91;         // keine Daten
-    const ROWS_PER_CALL = 40; // Zeilen je Aufruf (Watchdog)
+    const CELLS_PER_CALL = 2150; // Felder je Aufruf (Watchdog)
     const HALF = [35, 39, 39] as Array<Number>; // halbe Fensterbreite in Feldern je Stufe: Radius, Blick nach vorn (Sicht.shiftM) und Reserve
 
     // Fenster [stufe, mitteX, mitteY] in Feldern, je Zeile [von, bis, farbe, von, bis, farbe, ...], Farben wie SlopeMap.gCodes
@@ -131,7 +131,7 @@ module Fein {
             gNew = [lv, Math.floor(xOf(lon) / st).toNumber(), Math.floor(yOf(lat) / st).toNumber()] as Array<Number>;
             gHole = half * half;
         }
-        for (var k = 0; k < ROWS_PER_CALL && gNewRuns.size() <= 2 * half; k++) {
+        for (var k = CELLS_PER_CALL / (2 * half + 1); k > 0 && gNewRuns.size() <= 2 * half; k--) {
             gNewRuns.add(row(gNewRuns.size() - half, half));
         }
         if (gNewRuns.size() > 2 * half) {
@@ -155,14 +155,18 @@ module Fein {
     }
 
     // Zeile dj des Fensters in Arbeit, Kachel für Kachel. Lücken werden nicht gezeichnet, sondern begrenzen über gHole den Radius.
+    // Abschnitte dürfen übereinander liegen (Gelb durchgehend, Orange darauf): ein Drittel weniger zu zeichnen. Innere stehen vor
+    // äußeren, gezeichnet wird deshalb von hinten.
     function row(dj as Number, half as Number) as ByteArray {
         var w = gNew as Array<Number>;
         var map = lut();
         var out = []b;
         var j = w[2] + dj;
         var i0 = w[1] - half;
-        var code = 0;
-        var from = 0;
+        var code = 0;                              // Farbe zuletzt = oberste im Stapel
+        var sc = [0, 0, 0, 0, 0, 0, 0]b;           // Stapel: Farbe, Anfang
+        var sf = [0, 0, 0, 0, 0, 0, 0]b;
+        var sp = 0;
         var n = 2 * half + 1;
         var k = 0;
         while (k < n) {
@@ -171,33 +175,30 @@ module Fein {
             var end = i < 0 ? k - i : k + T - i % T;
             if (end > n) { end = n; }
             if (i >= 0 && j >= 0) { b = tile(w[0], j / T, i / T); }
-            if (b == null) {
-                hole(k > half ? k - half : (end <= half ? end - 1 - half : 0), dj);
-                if (code > 0) { out.addAll([from, k - 1, code]b); }
-                code = 0;
-                k = end;
-                continue;
-            }
             var o = (j % T) * T + i % T - k;
             for (; k < end; k++) {
-                var c = map[b[o + k]];
+                var c = b == null ? 9 : map[b[o + k]];
                 if (c == code) { continue; }
                 if (c == 9) {
-                    hole(k - half, dj);
+                    var d2 = dj * dj + (k - half) * (k - half);
+                    if (d2 < gHole) { gHole = d2; }
                     c = 0;
+                    if (code == 0) { continue; }
                 }
-                if (code > 0) { out.addAll([from, k - 1, code]b); }
+                var m = sp;
+                while (m >= 0 && sc[m] != c) { m -= 1; }
+                if (m < 0) {
+                    sp += 1;
+                    sc[sp] = c;
+                    sf[sp] = k;
+                } else {
+                    for (; sp > m; sp--) { out.addAll([sf[sp], k - 1, sc[sp]]b); }
+                }
                 code = c;
-                from = k;
             }
         }
-        if (code > 0) { out.addAll([from, n - 1, code]b); }
+        for (; sp > 0; sp--) { out.addAll([sf[sp], n - 1, sc[sp]]b); }
         return out;
-    }
-
-    function hole(di as Number, dj as Number) as Void {
-        var d2 = dj * dj + di * di;
-        if (d2 < gHole) { gHole = d2; }
     }
 
     // Farbige Flächen aus dem Fenster, Blick aus Sicht. false = nichts zu zeichnen.
@@ -215,7 +216,7 @@ module Fein {
         var half = HALF[w[0]];
         var x0 = ((w[1] - half) * st - px).toFloat(); // Südwestecke des Fensters, Meter ab Position
         var y0 = ((w[2] - half) * st - py).toFloat();
-        var cols = [0, 0xFFDD00, 0xFF8800, 0xFF0000, 0xAA00FF, SlopeMap.runoutColor()];
+        var cols = [Graphics.COLOR_BLACK, 0xFFDD00, 0xFF8800, 0xFF0000, 0xAA00FF, SlopeMap.runoutColor()];
         var cs = Sicht.gCos * Sicht.gScale;
         var sn = Sicht.gSin * Sicht.gScale;
         var ux = cs * st;                             // ein Feld nach Osten
@@ -239,9 +240,9 @@ module Fein {
             var ry = Sicht.gCy - x0 * sn - ya * cs + 0.5;
             var runs = gRuns[j];
             var n = runs.size();
-            for (var k = 0; k < n; k += 3) {
+            for (var k = n - 3; k >= 0; k -= 3) {
                 var a = runs[k];
-                if (a >= max) { break; }
+                if (a >= max) { continue; }
                 var b = runs[k + 1] + 1.07;
                 if (b <= min) { continue; }
                 if (a < min) { a = min; }

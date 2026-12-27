@@ -91,6 +91,10 @@ module Spur {
         var out = [] as Array<Number>;
         var n = gX.size();
         var max = 2 * Sicht.gC + 20;
+        var cs = Sicht.gCos * Sicht.gScale;
+        var sn = Sicht.gSin * Sicht.gScale;
+        var cx = Sicht.gC + 0.5;
+        var cy = Sicht.gCy + 0.5;
         var ax = 0;
         var ay = 0;
         var min = 6 / Sicht.gScale; // weit herausgezoomt: Punkte, die aufeinander liegen, auslassen
@@ -101,8 +105,10 @@ module Spur {
             if (!gap && k < n - 1 && !gGap[k + 1] && (gX[k] - lx).abs() + (gY[k] - ly).abs() < min) { continue; }
             lx = gX[k];
             ly = gY[k];
-            var bx = Sicht.px(lx - dx, ly - dy);
-            var by = Sicht.py(lx - dx, ly - dy);
+            var e = lx - dx;
+            var m = ly - dy;
+            var bx = (cx + e * cs - m * sn).toNumber();
+            var by = (cy - e * sn - m * cs).toNumber();
             if (!gap) { seg(out, ax, ay, bx, by, max); }
             ax = bx;
             ay = by;

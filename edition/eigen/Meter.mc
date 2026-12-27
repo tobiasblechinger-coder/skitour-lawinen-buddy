@@ -26,7 +26,7 @@ module Meter {
         } else if (what.equals("spur")) {
             Spur.draw(dc, ll);
         }
-        System.println("METER " + what + " " + f.mZoom + " n=" + gN + " Flächen=" + Fein.gDrawn + " Linien=" + Linien.gDrawn + " Speicher=" + System.getSystemStats().usedMemory / 1024);
+        System.println("METER " + what + " " + f.mZoom + " n=" + gN + " Flächen=" + Fein.gDrawn + " Linien=" + Linien.gDrawn + (Linien.gAll ? "" : " (nur dicke)") + " Speicher=" + System.getSystemStats().usedMemory / 1024);
         spin();
     }
 
@@ -53,6 +53,6 @@ module Meter {
     }
 
     function spin() as Void {
-        for (var k = gN * 1000; k > 0; k--) {}
+        for (var k = gN * 1500; k > 0; k--) {}
     }
 }
