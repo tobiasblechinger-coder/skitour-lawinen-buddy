@@ -2,6 +2,8 @@ import Toybox.Activity;
 import Toybox.Application;
 import Toybox.Graphics;
 import Toybox.Lang;
+import Toybox.Math;
+import Toybox.Position;
 import Toybox.System;
 import Toybox.WatchUi;
 
@@ -11,6 +13,7 @@ class EigenField extends SkimateField {
 
     const SOURCE_S = 6;     // so lange stehen die Quellen unten: nach dem Start-Hinweis und wenn sich eine ändert
     const FLAT_DEG = 5;     // darunter keine Exposition
+    const AHEAD_S = 5;      // so lange gehen, dann rückt der Pfeil nach unten; reichen die Daten nicht, erst 10 s später wieder
     const REFETCH_M = 60.0; // feines Raster früher holen als sonst (90 m), damit die Karte im Gehen nicht aussetzt
 
     var mZoom as Number = 200;         // gewünschter Kartenradius
@@ -22,6 +25,9 @@ class EigenField extends SkimateField {
     var mTurns as Number = 0;          // so oft hintereinander lag die Messung weit daneben (Kehre)
     var mSource as String = "";        // zuletzt gezeigte Quellen
     var mSourceTick as Number = -1000;
+    var mAhead as Boolean = false;     // Pfeil unten, mehr Sicht nach vorn
+    var mAheadOff as Number = -1000;
+    var mTrack as Boolean = true;      // Einstellung: eigene Spur
     var mLines as Boolean = true;      // Einstellung: Höhenlinien
     var mLinesWait as Number = 0;
     var mNote as String = "";          // kurzer Hinweis im Kopf der Karte
@@ -38,6 +44,8 @@ class EigenField extends SkimateField {
         if (z instanceof Number && EigenMap.ZOOMS.indexOf(z) >= 0) { mZoom = z; }
         var l = Application.Properties.getValue("linesOn");
         if (l instanceof Boolean) { mLines = l; }
+        var t = Application.Properties.getValue("trackOn");
+        if (t instanceof Boolean) { mTrack = t; }
     }
 
     function zoomNext() as Void {
@@ -54,6 +62,11 @@ class EigenField extends SkimateField {
         var h = Sicht.smooth(mHead, hd, mTurns);
         mTurns = (mHead != null && hd != null && Sicht.diff(mHead as Float, hd as Float).abs() > 1.05) ? mTurns + 1 : 0;
         mHead = h;
+        look();
+        if (mTrack && info.timerState == Activity.TIMER_STATE_ON && info.currentLocationAccuracy != null
+                && (info.currentLocationAccuracy as Number) >= Position.QUALITY_USABLE) {
+            Spur.add((mHere as Array)[0] as Double, (mHere as Array)[1] as Double);
+        }
         var ll = mHere as Array;
         Fein.step(mZoom, ll[0] as Double, ll[1] as Double);
         if (mLines && Fein.here(ll[0] as Double, ll[1] as Double) != null) {
@@ -68,6 +81,33 @@ class EigenField extends SkimateField {
                 && Terrain.distance(mGrid as Array, ll[0] as Double, ll[1] as Double) > REFETCH_M) {
             fetchTerrain(ll);
         }
+    }
+
+    function onTimerReset() as Void { // Aktivität gespeichert oder verworfen
+        SkimateField.onTimerReset();
+        Spur.clear();
+    }
+
+    // Pfeil unten oder in der Mitte? Erst nach ein paar Sekunden wechseln, sonst springt das Bild.
+    function look() as Void {
+        if (mStill >= MAP_STILL_S || mHead == null) {
+            mAhead = false;
+        } else if (mMove >= AHEAD_S && mTick - mAheadOff >= 10) {
+            mAhead = true;
+        }
+    }
+
+    // Mehr Sicht nach vorn nur mit Laserdaten bis zum Rand des verschobenen Bilds, sonst bleibt die Position in der Mitte.
+    function ahead(range as Number) as Boolean {
+        if (!mAhead || !mFeinMap || mHead == null) { return false; }
+        var m = Sicht.shiftM(range);
+        var ll = mHere as Array;
+        if (Fein.readyAhead(range, ll[0] as Double, ll[1] as Double, (Math.sin(mHead as Float) * m).toFloat(), (Math.cos(mHead as Float) * m).toFloat())) { return true; }
+        if (range == mZoom && !Fein.busy()) {
+            mAhead = false;
+            mAheadOff = mTick;
+        }
+        return false;
     }
 
     // Zeigt die Karte gerade die Laserdaten aus der App?
@@ -164,9 +204,10 @@ class EigenField extends SkimateField {
     // Karte bis zum Rand: Grund schwarz = flach, grau = Auslauf unter einem Steilhang.
     function drawMap(dc as Graphics.Dc, range as Number, fg as Number) as Void {
         Draw.gLight = false;
-        Sicht.set(dc, range, mHead, false);
+        Sicht.set(dc, range, mHead, ahead(range));
         var any = mFeinMap ? Fein.draw(dc, mHere as Array) : EigenMap.draw(dc, range, mHere as Array, mHead);
         if (mFeinMap && mLines && Linien.ready(range)) { Linien.draw(dc, mHere as Array); }
+        if (mTrack) { Spur.draw(dc, mHere as Array); }
         Sicht.overlay(dc, mHead, !any);
         drawTop(dc, warning(range), fg);
         drawSource(dc, range, fg);

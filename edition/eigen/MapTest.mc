@@ -299,14 +299,14 @@ function feinKarteStimmtMitWertUeberein(logger as Test.Logger) as Boolean {
     var w = Fein.gWin as Array<Number>;
     var falsch = 0;
     var steil = 0;
-    for (var j = 0; j < 57; j += 7) {
-        for (var i = 0; i < 57; i += 5) {
+    for (var j = 0; j < 71; j += 7) {
+        for (var i = 0; i < 71; i += 5) {
             var code = 0;
             var r = Fein.gRuns[j];
             for (var k = 0; k < r.size(); k += 3) {
                 if (i >= (r[k] as Number) && i <= (r[k + 1] as Number)) { code = r[k + 2] as Number; }
             }
-            var v = Fein.here(FeinDaten.LAT0 + ((w[2] - 28 + j) * 10 + 5) / FeinDaten.KY, FeinDaten.LON0 + ((w[1] - 28 + i) * 10 + 5) / FeinDaten.KX);
+            var v = Fein.here(FeinDaten.LAT0 + ((w[2] - 35 + j) * 10 + 5) / FeinDaten.KY, FeinDaten.LON0 + ((w[1] - 35 + i) * 10 + 5) / FeinDaten.KX);
             var soll = v >= 45 ? 4 : (v >= 40 ? 3 : (v >= 35 ? 2 : (v >= 30 ? 1 : 0)));
             if (soll > 0) { steil += 1; }
             if ((code == 5 ? 0 : code) != soll) { falsch += 1; }
@@ -365,12 +365,15 @@ function feinBleibtImGehen(logger as Test.Logger) as Boolean {
         if (!f.fein()) { auf += 1; }
     }
     var ab = 0;
+    var mitte = 0;
     for (var k = 0; k < 60; k++) {
         FeinTest.walk(f, 1, 47.3535d + k * 12.0 / 111178.0, 11.0945d);
         if (!f.fein()) { ab += 1; }
+        f.shownRange();
+        if (!f.ahead(200)) { mitte += 1; }
     }
-    logger.debug("Lücken: Aufstieg " + auf + " s, Abfahrt " + ab + " von 60 s");
-    return auf == 0 && ab == 0;
+    logger.debug("Lücken: Aufstieg " + auf + " s, Abfahrt " + ab + " von 60 s, Pfeil dabei in der Mitte " + mitte + " s");
+    return auf == 0 && ab == 0 && mitte <= 1;
 }
 
 // Drehung: Zittern bleibt weg, eine Drehung kommt an, eine Kehre schnell, auch über Norden hinweg.
@@ -473,4 +476,106 @@ function expositionNichtImFlachen(logger as Test.Logger) as Boolean {
     FeinTest.walk(f, 1, 47.367d, 11.165d);
     logger.debug("steil " + a + ", flach " + f.mAspect);
     return a >= 0 && f.mAspect == -1;
+}
+
+// Pfeil rückt beim Gehen nach unten, im Stehen zurück; ohne Daten bis zum Rand bleibt er in der Mitte.
+(:test)
+function sichtNachVorn(logger as Test.Logger) as Boolean {
+    FeinTest.reset();
+    var f = MapTest.field(null);
+    var s = "";
+    var ok = true;
+    for (var z = 0; z < 4; z++) {
+        f.mZoom = EigenMap.ZOOMS[z] as Number;
+        FeinTest.walk(f, 10, 47.3515d, 11.0945d);
+        f.shownRange();
+        ok = ok && f.ahead(f.mZoom);
+        s += f.ahead(f.mZoom) + " ";
+    }
+    var info = new Activity.Info(); // stehen
+    info.currentLocation = new Position.Location({ :latitude => 47.3515d, :longitude => 11.0945d, :format => :degrees });
+    info.currentSpeed = 0.0;
+    info.currentHeading = 0.0;
+    f.compute(info);
+    var kurz = f.mAhead;
+    for (var k = 0; k < 5; k++) { f.compute(info); }
+    s += "kurz " + kurz + ", lang " + f.mAhead;
+    ok = ok && kurz && !f.mAhead;
+    // Leutaschklamm, Blick nach Norden zur Grenze (Lücke in 461 m): 500 m gehen gar nicht, 200 m nur in der Mitte oder mit Daten
+    f = MapTest.field(null);
+    FeinTest.walk(f, 12, 47.4295d, 11.245d);
+    f.shownRange();
+    s += ", Grenze " + f.fein() + " " + f.ahead(200) + " " + Fein.gReach.format("%d") + " m";
+    ok = ok && f.fein() && (!f.ahead(200) || Fein.gReach >= 280);
+    logger.debug(s);
+    return ok;
+}
+
+// Bildpunkte: Position sitzt auf gCy, voraus liegt oben, rechts ist rechts, die Bildmitte liegt voraus.
+(:test)
+function sichtRechnetRichtig(logger as Test.Logger) as Boolean {
+    Sicht.gC = 227;
+    Sicht.gRange = 200;
+    Sicht.gScale = 227 / 200.0;
+    Sicht.gCy = 227 + 91;
+    Sicht.gCos = 0.0;  // Blick nach Osten
+    Sicht.gSin = 1.0;
+    var a = [Sicht.px(0.0, 0.0), Sicht.py(0.0, 0.0), Sicht.px(80.0, 0.0), Sicht.py(80.0, 0.0), Sicht.px(0.0, -80.0), Sicht.py(0.0, -80.0)];
+    logger.debug(a.toString());
+    return a[0] == 227 && a[1] == 318 && a[2] == 227 && a[3] == 227 && a[4] == 318 && a[5] == 318;
+}
+
+// Spur: Abstand, Lücken, Ausdünnen, Löschen.
+(:test)
+function spurAufzeichnen(logger as Test.Logger) as Boolean {
+    Spur.clear();
+    for (var k = 0; k < 100; k++) { Spur.add(47.35d + k / 111195.0d, 11.09d); } // 99 m in 1-m-Schritten
+    var a = Spur.gX.size();
+    Spur.add(47.36d, 11.09d); // Sprung über 1 km
+    var b = Spur.gGap[a];
+    var t = 0;
+    for (var k = 1; k < 5000; k++) { // 50 km in Kehren
+        var m = System.getTimer();
+        Spur.add(47.36d + k * 7 / 111195.0d, 11.09d + ((k / 40) % 2 == 0 ? k % 40 : 40 - k % 40) * 7 / 75300.0d);
+        m = System.getTimer() - m;
+        if (m > t) { t = m; }
+    }
+    var n = Spur.gX.size();
+    var gaps = 0;
+    var weit = 0;
+    for (var k = 1; k < n; k++) {
+        if (Spur.gGap[k]) { gaps += 1; continue; }
+        var d = Spur.far(Spur.gX[k] - Spur.gX[k - 1], Spur.gY[k] - Spur.gY[k - 1]).toNumber();
+        if (d > weit) { weit = d; }
+    }
+    logger.debug(a + " Punkte auf 100 m, nach 50 km " + n + ", größter Abstand " + weit + " m, Lücken " + gaps + ", max " + t + " ms, "
+        + System.getSystemStats().usedMemory / 1024 + " kB");
+    var ok = a == 10 && b && n <= Spur.MAX && gaps == 1 && weit < 300;
+    new EigenField().onTimerReset();
+    return ok && Spur.gX.size() == 0;
+}
+
+// Aufgezeichnet wird nur bei laufender Aktivität und brauchbarem GPS.
+(:test)
+function spurNurInDerAktivitaet(logger as Test.Logger) as Boolean {
+    FeinTest.reset();
+    Spur.clear();
+    var f = MapTest.field(null);
+    var s = "";
+    for (var c = 0; c < 4; c++) {
+        f.mTrack = c < 3;
+        var info = new Activity.Info();
+        info.currentSpeed = 1.0;
+        info.currentHeading = 0.0;
+        info.timerState = c == 0 ? Activity.TIMER_STATE_PAUSED : Activity.TIMER_STATE_ON;
+        info.currentLocationAccuracy = c == 1 ? Position.QUALITY_POOR : Position.QUALITY_GOOD;
+        for (var k = 0; k < 5; k++) {
+            info.currentLocation = new Position.Location({ :latitude => 47.35d + (c * 5 + k) * 0.0002, :longitude => 11.09d, :format => :degrees });
+            f.compute(info);
+        }
+        s += Spur.gX.size() + " ";
+    }
+    logger.debug(s);
+    Spur.clear();
+    return s.equals("0 0 5 5 ");
 }

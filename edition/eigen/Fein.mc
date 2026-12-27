@@ -11,8 +11,8 @@ module Fein {
 
     const T = 80;             // Felder je Kachelseite, wie in eigen_gelaende.py
     const KEINE = 91;         // keine Daten
-    const ROWS_PER_CALL = 20; // Zeilen je Aufruf (Watchdog)
-    const HALF = [28, 29, 28] as Array<Number>; // halbe Fensterbreite in Feldern je Stufe: Radius und 80 bis 120 m Reserve
+    const ROWS_PER_CALL = 24; // Zeilen je Aufruf (Watchdog)
+    const HALF = [35, 39, 39] as Array<Number>; // halbe Fensterbreite in Feldern je Stufe: Radius, Blick nach vorn (Sicht.shiftM) und Reserve
 
     // Fenster [stufe, mitteX, mitteY] in Feldern, je Zeile [von, bis, farbe, von, bis, farbe, ...], Farben wie SlopeMap.gCodes
     var gWin as Array<Number>? = null;
@@ -54,6 +54,16 @@ module Fein {
     // Kann die Karte mit diesem Radius hier gezeigt werden, mit Daten bis zum Rand?
     function ready(range as Number, lat as Double, lon as Double) as Boolean {
         return gWin != null && (gWin as Array<Number>)[0] == level(range) && off(gWin as Array<Number>, lat, lon) + range <= gReach;
+    }
+
+    // Reichen die Daten auch, wenn der Blick nach vorn verschoben ist? e, n: Bildmitte ab der Position.
+    function readyAhead(range as Number, lat as Double, lon as Double, e as Float, n as Float) as Boolean {
+        if (!ready(range, lat, lon)) { return false; }
+        var w = gWin as Array<Number>;
+        var st = stepM(w[0]);
+        var dx = (xOf(lon) - (w[1] + 0.5) * st).toFloat() + e;
+        var dy = (yOf(lat) - (w[2] + 0.5) * st).toFloat() + n;
+        return Math.sqrt(dx * dx + dy * dy) + range <= gReach;
     }
 
     // Neigung im Feld der Position, null ohne Daten.
