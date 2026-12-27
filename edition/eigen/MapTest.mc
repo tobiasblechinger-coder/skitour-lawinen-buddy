@@ -201,6 +201,7 @@ function ohneEmpfangWeiteKarteAlsErsatz(logger as Test.Logger) as Boolean {
 
 // --- Laserdaten (Leutasch). Erwartete Werte aus tools/eigen_gelaende.py, mit Python nachgerechnet.
 
+(:test)
 module FeinTest {
     function walk(f as EigenField, n as Number, lat as Double, lon as Double) as Void {
         var info = new Activity.Info();
