@@ -46,14 +46,15 @@ wert() { echo "s/^        mSlopeAhead = mSlopeHere;/        mSlopeHere = $1; mAs
 klein="s/^        if (dc.getWidth() < s.screenWidth .*/        if (true) {/;/function drawSmall/,\$ s/var h = dc.getHeight();/var h = 151;/" # Drittel der Seite
 bild ohne-gps 0 25
 export POS=1
-bild server 0 45 # ohne Laserdaten: Werte vom Server
+bild server 5 45 # ohne Laserdaten: Werte vom Server
 ort=$(hier 47.3515 11.0945) # über der Rauthhütte, mit Laserdaten
-bild laser 0 30 "$ort"
-bild bericht 0 30 "$ort;$bericht"
-bild gelb 0 30 "$ort;$bericht;$(wert 32 7)"
-bild orange 0 30 "$ort;$(wert 37 5)"
-bild flach 0 30 "$ort;$bericht;$(wert 3 -1)"
-bild hinweis 0 30 "$ort;$bericht;$(wert 41 4);s/^        return \"\";/        return \"Nassschnee im Bericht\";/"
-bild quellen 0 30 "$ort;$bericht;s/const SOURCE_S = 6;/const SOURCE_S = 600;/"
-bild klein 0 30 "$ort;$klein"
-bild klein-server 0 45 "$klein"
+bild laser 5 30 "$ort"
+bild bericht 5 30 "$ort;$bericht"
+bild gelb 5 30 "$ort;$bericht;$(wert 32 7)"
+bild orange 5 30 "$ort;$(wert 37 5)"
+bild flach 5 30 "$ort;$bericht;$(wert 3 -1)"
+bild hinweis 5 30 "$ort;$bericht;$(wert 41 4);s/^        return \"\";/        return \"Nassschnee im Bericht\";/"
+bild quellen 5 30 "$ort;$bericht;s/const SOURCE_S = 6;/const SOURCE_S = 600;/"
+bild klein 5 30 "$ort;$klein"
+bild grob 5 45 "s/^        var on = mTick % 6 < 3;/        var on = true;/;s/if (on \&\& altOff() \&\& mBulletin != null) { return .*//" # Hinweis auf grobe Daten dauerhaft
+bild klein-server 5 45 "$klein"

@@ -116,7 +116,7 @@ class EigenField extends SkimateField {
     }
 
     function onUpdate(dc as Graphics.Dc) as Void {
-        if (mDebugScreen != 0) { // Testansichten wie in den anderen Ausgaben
+        if (mDebugScreen != 0 && mDebugScreen != 5) { // Testansichten wie in den anderen Ausgaben; 5 = diese Seite mit Layoutprüfung
             SkimateField.onUpdate(dc);
             return;
         }
@@ -129,7 +129,7 @@ class EigenField extends SkimateField {
             drawSmall(dc, Graphics.COLOR_WHITE);
             return;
         }
-        if (mNoticeFieldTick < 0) { mNoticeFieldTick = mTick; }
+        if (mNoticeFieldTick < 0 && mDebugScreen == 0) { mNoticeFieldTick = mTick; }
         if (noticeOn()) {
             screenMarker("notice-field");
             NoticeAlert.drawAlert(dc);
