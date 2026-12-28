@@ -1,0 +1,2 @@
+punkt=gipfel {name "${name} ${ele}" | "${name}"} [0x6616 resolution 21]
+punkt=ort {name '${name}'} [0x0a00 resolution 18]
