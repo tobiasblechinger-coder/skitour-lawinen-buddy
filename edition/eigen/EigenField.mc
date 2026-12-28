@@ -1,4 +1,5 @@
 import Toybox.Activity;
+import Toybox.Application;
 import Toybox.Graphics;
 import Toybox.Lang;
 import Toybox.Math;
@@ -17,6 +18,9 @@ class EigenField extends SkimateField {
 
     var mFix as Boolean = false;       // Position gilt jetzt (mLL behält die letzte)
     var mFein as Boolean = false;      // Neigung kommt aus den Laserdaten
+    var mKeep as Boolean = false;      // Einstellung: geladene Laserdaten nach der Tour behalten
+    var mLoadedTick as Number = -1000; // seit wann im Umkreis alles geladen ist
+    var mLoading as Boolean = false;
     var mSource as String = "";        // zuletzt gezeigte Quellen
     var mSourceTick as Number = -1000;
     var mNote as String = "";          // kurzer Hinweis
@@ -27,6 +31,31 @@ class EigenField extends SkimateField {
     function initialize() {
         SkimateField.initialize();
         mNoticeShown = true; // kein Vollbild über Garmins Hinweise; der Start-Hinweis steht im Feld
+        Kacheln.start();
+    }
+
+    function loadSettings() as Void {
+        SkimateField.loadSettings();
+        var k = Application.Properties.getValue("tilesKeep");
+        if (k instanceof Boolean) { mKeep = k; }
+    }
+
+    // Aktivität gespeichert oder verworfen: geladenes Gelände löschen und bis zur nächsten Tour nichts nachladen.
+    function onTimerReset() as Void {
+        SkimateField.onTimerReset();
+        if (mKeep) { return; }
+        Kacheln.gAus = true;
+        Kacheln.clear();
+        var have = Tiles.index();
+        while (have.size() > 0) { Tiles.forget(have, have[0] as String); }
+    }
+
+    function fetchTile(at as Array) as Void { // grobe Kacheln
+        if (Kacheln.gAus) {
+            mTileLastTry = mTick;
+            return;
+        }
+        SkimateField.fetchTile(at);
     }
 
     function compute(info as Activity.Info) as Void {
@@ -34,9 +63,19 @@ class EigenField extends SkimateField {
         mFein = false;
         if (info.currentLocation != null) { // Kacheln der Position hier laden: weiter unten reicht der Stapelspeicher der Uhr knapp
             var at = (info.currentLocation as Position.Location).toDegrees();
-            if (Fein.here(at[0], at[1]) != null) { Fein.aspect(at[0], at[1]); }
+            if (Fein.here(at[0], at[1]) != null) { Fein.aspect(at[0], at[1]); } else { Kacheln.here(at[0], at[1]); }
         }
+        if (info.timerState == Activity.TIMER_STATE_ON) { Kacheln.gAus = false; }
         SkimateField.compute(info);
+        if (mFix && mLL != null && !mDemo && DEBUG_CASE == 0 && !mFetching && !mTerrFetching && !mTileFetching) {
+            Kacheln.step(mTick, (mLL as Array)[0] as Double, (mLL as Array)[1] as Double);
+        }
+        if (Kacheln.gMissing > 0) {
+            mLoading = true;
+        } else if (mLoading && Kacheln.gMissing == 0) {
+            mLoading = false;
+            mLoadedTick = mTick;
+        }
     }
 
     // Neigung hier aus den Laserdaten, wo es sie gibt. Nichts in Laufrichtung: Überall, wo sonst der Wert voraus steht, steht hier der an der Position.
@@ -49,6 +88,13 @@ class EigenField extends SkimateField {
                 mSlopeHere = s;
                 var a = Fein.aspect(ll[0] as Double, ll[1] as Double);
                 if (a != null) { mAspect = a; }
+            } else {
+                var k = Kacheln.here(ll[0] as Double, ll[1] as Double);
+                if (k != null) {
+                    mFein = true;
+                    mSlopeHere = k[0];
+                    mAspect = k[1];
+                }
             }
         }
         if (mSlopeHere == null || (mSlopeHere as Number) < FLAT_DEG) { mAspect = -1; } // fast eben: Richtung ohne Aussage
@@ -105,11 +151,19 @@ class EigenField extends SkimateField {
         return mTerrFetching || mTileFetching ? "Lädt …" : "Keine Höhendaten";
     }
 
+    // Stand des Nachladens, leer = nichts zu melden.
+    function loading() as String {
+        if (Kacheln.gAus || !mFix) { return ""; }
+        if (mLoading) { return "Gelände " + (Kacheln.gAround - Kacheln.gMissing) + " von " + Kacheln.gAround; }
+        return mTick - mLoadedTick < 30 && Kacheln.gAround > 0 ? "Gelände geladen" : "";
+    }
+
     // Eine Zeile unter der Exposition: Neues steht FIELD_ALERT_S lang, Dauerndes im Wechsel mit dem Grundtext (je 3 s).
     function status() as String {
         if (mTick - mNoteTick < FIELD_ALERT_S) { return mNote; }
         var on = mTick % 6 < 3;
         if (on && altOff() && mBulletin != null) { return "Höhe prüfen"; }
+        if (mTick % 12 < 3 && loading().length() > 0) { return loading(); }
         if (on && mSlopeHere != null && !mFein && !mDemo) { return "Grobe Geländedaten"; }
         if (mBulletin == null) { return mStatus.equals("Bericht abgelaufen") ? mStatus : "Kein Bericht"; } // ein Strich allein wirkt wie „keine Gefahr“
         return "";

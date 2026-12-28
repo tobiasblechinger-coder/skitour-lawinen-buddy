@@ -20,17 +20,9 @@ if [ "$1" = tests ]; then
     exit
 fi
 
-if [ "$1" = probe ]; then # einmalige Messung, siehe tools/probe
-    "$MONKEYC" -f tools/probe/probe.jungle -d $dev -o "$out/probe.prg" -y "$SKIMATE_KEY" -w || exit 1
-    grep -rhoiE '"[a-z]*storage[a-z]*"[^,}]*' "$HOME/.Garmin/ConnectIQ/Devices/$dev/"*.json | sort -u | head
-    simulator_neu
-    timeout 150 monkeydo "$out/probe.prg" $dev 2>&1 | grep --line-buffered -vE '^$' | tee "$out/probe.log" | sed '/FERTIG/q'
-    exit 0
-fi
-
 # bild <name> <ansicht> <sekunden> [<sed-Ausdruck>]. Der Simulator startet je Bild neu, sonst hängt er manchmal
 bild() {
-    local f="edition/eigen/EigenField.mc source/SkimateField.mc" prg p v
+    local f="edition/eigen/EigenField.mc edition/eigen/Kacheln.mc source/SkimateField.mc" prg p v
     [ -n "${4:-}" ] && sed -i "$4" $f
     prg=$(BIN="$out/bin-$1" JUNGLE=eigen.jungle tools/build.sh $dev "$2" | tail -1)
     git checkout -q -- $f
@@ -45,7 +37,7 @@ bild() {
         echo "Versuch $v ohne Ausgabe: $(head -c 200 "$out/$1.log")"
     done
     convert "$out/roh/$1.png" -crop 454x454+114+259 +repage "$out/$1.png" # Lage der Anzeige im Fenster
-    echo "== $1"; grep -hE '^(SCREEN|LAYOUT (screen|FAIL)|AREA|TERRAIN|TILE|Error|Details|.*(Exception|Watchdog|Overflow))' "$out/$1.log" | sort | uniq -c
+    echo "== $1"; grep -hE '^(SCREEN|LAYOUT (screen|FAIL)|AREA|TERRAIN|TILE|KACHEL|Error|Details|.*(Exception|Watchdog|Overflow))' "$out/$1.log" | sort | uniq -c
     grep -hE '^  - .* at ' "$out/$1.log" | sed -E 's#/home/[^ ]*/##' | head -12
 }
 hier() { echo "s/ll = \\[46.87d, 11.03d\\];/ll = [$1d, $2d];/"; }
@@ -66,3 +58,8 @@ bild quellen 5 30 "$ort;$bericht;s/const SOURCE_S = 6;/const SOURCE_S = 600;/"
 bild klein 5 30 "$ort;$klein"
 bild grob 5 45 "s/^        var on = mTick % 6 < 3;/        var on = true;/;s/if (on \&\& altOff() \&\& mBulletin != null) { return .*//" # Hinweis auf grobe Daten dauerhaft
 bild klein-server 5 45 "$klein"
+# Nachladen mit fünf Musterkacheln (tools/karte/muster), dann Ende der Tour nach 30 s: alles gelöscht, wieder grobe Werte
+muster="$(hier 47.205388 11.01);s#lawinen-buddy/kacheln/#lawinen-buddy/eigenbau/tools/karte/muster/#;s/const RADIUS = 5;/const RADIUS = 1;/"
+bild nachgeladen 5 40 "$muster"
+bild laedt 5 14 "$muster;s/if (mTick % 12 < 3 /if (true /"
+bild tour-ende 5 55 "$muster;s/^        SkimateField.compute(info);/&\n        if (mTick == 30) { onTimerReset(); }/"

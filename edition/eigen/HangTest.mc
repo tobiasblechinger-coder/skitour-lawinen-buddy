@@ -1,4 +1,5 @@
 import Toybox.Activity;
+import Toybox.Application;
 import Toybox.Lang;
 import Toybox.Position;
 import Toybox.Test;
@@ -166,4 +167,138 @@ function ohneBerichtSagenWir(logger as Test.Logger) as Boolean {
     var a = f.status();
     f.mStatus = "Bericht abgelaufen";
     return a.equals("Kein Bericht") && f.status().equals("Bericht abgelaufen");
+}
+
+// --- Nachgeladene Kacheln (Kacheln.mc)
+
+(:test)
+module KachelTest {
+    // Leerer Speicher, dann n Kacheln in einer Reihe ab [zeile, spalte], als wären sie gerade geladen worden.
+    function fill(n as Number, r as Number, c as Number) as Void {
+        Kacheln.clear();
+        Kacheln.gAus = false;
+        Kacheln.gSkip = {} as Dictionary<Number, Boolean>;
+        Kacheln.gFails = 0;
+        Kacheln.gWaitTill = 0;
+        for (var k = 0; k < n; k++) { load(r * 1000 + c + k); }
+    }
+
+    function load(id as Number) as Void {
+        Kacheln.gAsk = id;
+        Kacheln.answer(200, text());
+    }
+
+    // Überall 33° Nordwest, im Block (40, 60) Prüfwerte aus tools/karte/tirol_kacheln.py: 15, 16, 17, 19.
+    function text() as String {
+        var b = "" + 82.toChar() + 35.toChar() + 69.toChar() + 88.toChar();
+        while (b.length() < 10000) { b += b; }
+        b = b.substring(0, 10000) as String;
+        return (b.substring(0, 4120) as String) + 54.toChar() + 104.toChar() + 86.toChar() + 66.toChar() + (b.substring(4124, 10000) as String);
+    }
+
+    function stored(ids as Array<Number>) as Number {
+        var n = 0;
+        for (var k = 0; k < ids.size(); k++) { if (Application.Storage.getValue(Kacheln.key(ids[k])) != null) { n += 1; } }
+        return n;
+    }
+}
+
+(:test)
+function kachelLesen(logger as Test.Logger) as Boolean {
+    var t = Kacheln.bytes(KachelTest.text());
+    var s = "";
+    var p = [[0, 0], [0, 1], [1, 0], [1, 1], [40, 60], [40, 61], [41, 60], [41, 61]];
+    for (var k = 0; k < p.size(); k++) {
+        var v = Kacheln.decode(t, p[k][0] as Number, p[k][1] as Number) as Array<Number>;
+        s += v[0] + "/" + v[1] + " ";
+    }
+    logger.debug(s);
+    return s.equals("33/7 31/7 35/7 32/7 15/7 16/7 17/7 19/7 ");
+}
+
+// Nach dem Laden zeigt das Feld den genauen Wert, auch ohne Netz; daneben (keine Kachel) nicht.
+(:test)
+function kachelImFeld(logger as Test.Logger) as Boolean {
+    KachelTest.fill(1, 134, 114);
+    var f = HangTest.field(null);
+    HangTest.walk(f, 2, 47.205388d, 11.01d);
+    var a = f.mSlopeHere + " " + f.mAspect + " " + f.mFein;
+    HangTest.walk(f, 2, 47.215d, 11.01d);
+    var b = f.mSlopeHere + " " + f.mFein;
+    Kacheln.clear();
+    logger.debug(a + ", daneben " + b);
+    return a.equals("35 7 true") && b.equals("null false");
+}
+
+(:test)
+function kachelReihenfolge(logger as Test.Logger) as Boolean {
+    KachelTest.fill(0, 0, 0);
+    var a = Kacheln.next(134, 114);
+    var n = Kacheln.gMissing;
+    KachelTest.load(134114);
+    var b = Kacheln.next(134, 114);
+    Kacheln.gAsk = b;
+    Kacheln.answer(404, null);          // gibt es nicht: nicht wieder fragen
+    var c = Kacheln.next(134, 114);
+    Kacheln.gAsk = c;
+    Kacheln.gAskAt = 100;
+    Kacheln.answer(-104, null);         // kein Handy: warten
+    var w = Kacheln.gWaitTill;
+    Kacheln.gAsk = c;
+    Kacheln.answer(200, "zu kurz");
+    logger.debug(a + " " + n + " " + b + " " + c + " warten bis " + w + ", " + Kacheln.gWaitTill + " vorhanden " + Kacheln.have().size());
+    var ok = a == 134114 && n == 81 && b != a && c != b && w == 115 && Kacheln.gWaitTill == 130 && Kacheln.have().size() == 1;
+    Kacheln.clear();
+    return ok;
+}
+
+// Unterwegs fliegt raus, was weiter als 8 km weg ist.
+(:test)
+function kachelnUnterwegsLoeschen(logger as Test.Logger) as Boolean {
+    KachelTest.fill(12, 134, 100);      // Spalten 100 bis 111
+    Kacheln.trim(134, 111);             // 103 bis 111 bleiben
+    var weg = KachelTest.stored([134100, 134101, 134102] as Array<Number>);
+    var da = KachelTest.stored([134103, 134107, 134111] as Array<Number>);
+    logger.debug("übrig " + Kacheln.have().size() + ", weg " + weg + ", da " + da);
+    var ok = Kacheln.have().size() == 9 && weg == 0 && da == 3;
+    Kacheln.clear();
+    return ok;
+}
+
+// Aktivität gespeichert: Speicher leer, nichts wird nachgeladen, auch keine späte Antwort. Mit Einstellung „behalten“ bleibt alles.
+(:test)
+function kachelnNachDerTourLoeschen(logger as Test.Logger) as Boolean {
+    KachelTest.fill(5, 134, 114);
+    var ids = Kacheln.have().keys() as Array<Number>;
+    var f = HangTest.field(null);
+    f.mKeep = true;
+    f.onTimerReset();
+    var a = KachelTest.stored(ids);
+    f.mKeep = false;
+    f.onTimerReset();
+    var b = KachelTest.stored(ids);
+    KachelTest.load(134114);            // Antwort kam erst danach
+    var c = KachelTest.stored(ids);
+    var rest = "" + Application.Storage.getValue("nidx") + Application.Storage.getValue("nneu") + Application.Storage.getValue("ntag") + Tiles.index().size();
+    logger.debug("behalten " + a + ", gelöscht " + b + ", später " + c + ", Rest " + rest);
+    Kacheln.gAus = false;
+    return a == 5 && b == 0 && c == 0 && rest.equals("nullnullnull0");
+}
+
+// Beim Start: Reste nach drei Tagen weg, abgebrochenes Löschen wird beendet, Frisches bleibt.
+(:test)
+function kachelnBeimStartAufraeumen(logger as Test.Logger) as Boolean {
+    KachelTest.fill(2, 134, 114);
+    Kacheln.start();
+    var a = Kacheln.have().size();
+    Application.Storage.setValue("ntag", Kacheln.today() - 3);
+    Kacheln.start();
+    var b = Kacheln.have().size();
+    KachelTest.fill(2, 134, 114);
+    Application.Storage.setValue("nweg", true);
+    Kacheln.gHave = null;               // wie nach einem Neustart
+    Kacheln.start();
+    var c = KachelTest.stored([134114, 134115] as Array<Number>);
+    logger.debug(a + " " + b + " " + c);
+    return a == 2 && b == 0 && c == 0;
 }

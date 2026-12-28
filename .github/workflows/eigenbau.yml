@@ -156,12 +156,6 @@ jobs:
         if: steps.secrets.outputs.da == 'true'
         run: xvfb-run -a -s "-screen 0 1280x1024x24" tools/eigen_sim.sh tests
 
-      # Einmalige Messung für Datenkacheln: Speichergrenze und Abruf direkt von GitHub (tools/probe)
-      - name: Speicher und Abruf messen
-        if: steps.secrets.outputs.da == 'true'
-        continue-on-error: true
-        run: xvfb-run -a -s "-screen 0 1280x1024x24" tools/eigen_sim.sh probe
-
       - name: Signierte .iq bauen
         id: iq
         if: steps.secrets.outputs.da == 'true'

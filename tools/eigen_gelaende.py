@@ -216,7 +216,8 @@ def paket():
     # Eine Funktion je Kachelzeile: kleine Funktionen, kein großes Verzeichnis im Speicher
     m = ["import Toybox.Lang;", "", "// Erzeugt von tools/eigen_gelaende.py paket, nicht von Hand ändern.", "// " + k["quelle"],
          "module FeinDaten {", "    const LAT0 = %sd;" % k["lat0"], "    const LON0 = %sd;" % k["lon0"],
-         "    const KX = %sd;" % k["kx"], "    const KY = %sd;" % k["ky"], "",
+         "    const KX = %sd;" % k["kx"], "    const KY = %sd;" % k["ky"],
+         "    const NX = %d; // km" % k["nx"], "    const NY = %d;" % k["ny"], "",
          "    function id(stufe as Number, ty as Number, tx as Number) as ResourceId? {", "        switch (stufe * 100 + ty) {"]
     m += ["            case %d: return z%d(tx);" % (z, z) for z in sorted(faelle)]
     m += ["        }", "        return null;", "    }"]
