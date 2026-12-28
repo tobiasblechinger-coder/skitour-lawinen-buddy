@@ -79,7 +79,7 @@ function nurNeigungHier(logger as Test.Logger) as Boolean {
     var f = HangTest.field(g);
     HangTest.walk(f, 6, HangTest.LAT, HangTest.LON);
     logger.debug("hier " + f.mSlopeHere + " voraus " + f.mSlopeAhead + " fein " + f.mFein + " " + f.status());
-    return f.mSlopeHere == 20 && f.mSlopeAhead == 20 && !f.mFein && f.status().equals("Grobe Geländedaten");
+    return f.mSlopeHere == 20 && f.mSlopeAhead == 20 && !f.mFein && f.status().equals("Grobe Geländedaten") && f.smallText().equals("~20°");
 }
 
 // Laserdaten gehen vor; ohne Position verschwindet der Wert sofort, ein alter bleibt nie stehen.
@@ -88,11 +88,11 @@ function ohnePositionKeinWert(logger as Test.Logger) as Boolean {
     var f = HangTest.field(null);
     HangTest.walk(f, 3, 47.35d, 11.088d);
     var s = f.mSlopeHere + " " + f.mAspect + " " + f.mFein + "; ";
-    var ok = f.mSlopeHere == 52 && f.mAspect >= 0 && f.mFein;
+    var ok = f.mSlopeHere == 52 && f.mAspect >= 0 && f.mFein && f.smallText().equals("52°");
     f.compute(new Activity.Info());
     s += f.mSlopeHere + " " + f.mAspect + " " + f.mFein + " " + f.why();
     logger.debug(s);
-    return ok && f.mSlopeHere == null && f.mAspect == -1 && !f.mFein && f.why().equals("Warte auf GPS");
+    return ok && f.mSlopeHere == null && f.mAspect == -1 && !f.mFein && f.why().equals("Warte auf GPS") && f.smallText().equals("--");
 }
 
 // An der Grenze der Laserdaten ohne Server: kein Wert statt „flach“.

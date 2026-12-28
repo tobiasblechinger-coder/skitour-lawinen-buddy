@@ -233,7 +233,11 @@ class EigenField extends SkimateField {
         if (b.length() > 0) { Horizon.line1(dc, "hoehen", 0.895, [b, mFein ? "BEV" : "Copernicus"], Horizon.grey(4, Graphics.COLOR_WHITE), f); }
     }
 
-    // Kleines Feld: Neigung und Exposition nebeneinander, z. B. „38° NO“; wenn Platz ist, darunter die Hinweiszeile.
+    function smallText() as String {
+        return mSlopeHere == null ? "--" : (mFein || mDemo ? "" : "~") + (mSlopeHere as Number).format("%d") + "°";
+    }
+
+    // Kleines Feld: Neigung und Exposition nebeneinander, z. B. „38° NO“. „~38°“ = grobe Geländedaten.
     function drawSmall(dc as Graphics.Dc, fg as Number) as Void {
         var w = dc.getWidth();
         var h = dc.getHeight();
@@ -247,7 +251,7 @@ class EigenField extends SkimateField {
         var f = mSmall as Graphics.FontType;
         var o = getObscurityFlags(); // runder Rand: zur geraden Seite rücken
         var y = h / 2 + (((o & OBSCURE_TOP) != 0 ? 1 : 0) - ((o & OBSCURE_BOTTOM) != 0 ? 1 : 0)) * h / 12;
-        var t = mSlopeHere == null ? "--" : (mSlopeHere as Number).format("%d") + "°";
+        var t = smallText();
         var a = mAspect >= 0 && mAspect < 8 ? SHORT[mAspect] : "";
         var pad = size / 5;
         var tw = dc.getTextWidthInPixels(t, f) + 2 * pad;
