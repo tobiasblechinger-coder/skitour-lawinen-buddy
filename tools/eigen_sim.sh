@@ -20,6 +20,14 @@ if [ "$1" = tests ]; then
     exit
 fi
 
+if [ "$1" = probe ]; then # einmalige Messung, siehe tools/probe
+    "$MONKEYC" -f tools/probe/probe.jungle -d $dev -o "$out/probe.prg" -y "$SKIMATE_KEY" -w || exit 1
+    grep -rhoiE '"[a-z]*storage[a-z]*"[^,}]*' "$HOME/.Garmin/ConnectIQ/Devices/$dev/"*.json | sort -u | head
+    simulator_neu
+    timeout 150 monkeydo "$out/probe.prg" $dev 2>&1 | grep --line-buffered -vE '^$' | tee "$out/probe.log" | sed '/FERTIG/q'
+    exit 0
+fi
+
 # bild <name> <ansicht> <sekunden> [<sed-Ausdruck>]. Der Simulator startet je Bild neu, sonst hängt er manchmal
 bild() {
     local f="edition/eigen/EigenField.mc source/SkimateField.mc" prg p v
