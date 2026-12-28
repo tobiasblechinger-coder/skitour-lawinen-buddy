@@ -1,18 +1,4 @@
 <settings>
-    <setting propertyKey="@Properties.zoomStart" title="@Strings.ZoomStartTitle">
-        <settingConfig type="list">
-            <listEntry value="100">@Strings.Zoom100</listEntry>
-            <listEntry value="200">@Strings.Zoom200</listEntry>
-            <listEntry value="500">@Strings.Zoom500</listEntry>
-            <listEntry value="1000">@Strings.Zoom1000</listEntry>
-        </settingConfig>
-    </setting>
-    <setting propertyKey="@Properties.linesOn" title="@Strings.LinesTitle">
-        <settingConfig type="boolean"/>
-    </setting>
-    <setting propertyKey="@Properties.trackOn" title="@Strings.TrackTitle">
-        <settingConfig type="boolean"/>
-    </setting>
     <setting propertyKey="@Properties.treelineM" title="@Strings.TreelineTitle">
         <settingConfig type="numeric" min="800" max="2600"/>
     </setting>

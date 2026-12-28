@@ -204,6 +204,7 @@ def paket():
     shutil.rmtree(gen, ignore_errors=True)
     os.makedirs(os.path.join(gen, "resources", "g"))
     xml, faelle = [], {}
+    kacheln = {k: g for k, g in kacheln.items() if k.split("_")[0] in ("0", str(STUFE_H))}  # die App braucht nur die feinste Stufe
     for key, g in kacheln.items():
         with open(os.path.join(gen, "resources", "g", "g%s.json" % key), "w") as f:
             json.dump(g, f)

@@ -8,7 +8,7 @@ import Toybox.Math;
 // Position in der Mitte; Maßstab „200 m“ = Abstand Mitte bis Rand.
 module SlopeMap {
 
-    var gRange as Float = 200.0; // Kartenradius in Metern (nur der Eigenbau ändert ihn: Zoom)
+    const RANGE_M = 200.0; // Kartenradius in Metern
     const SUB = 2;         // Teilzellen je Rasterzelle und Richtung
 
     function classColor(deg as Number) as Number {
@@ -68,7 +68,7 @@ module SlopeMap {
         return gDone >= n * n;
     }
 
-    // Karte über das ganze runde Display, Rand = gRange. Grund: flach dunkel bzw. hell, Auslauf unter Steilhängen grau.
+    // Karte über das ganze runde Display, Rand = RANGE_M. Grund: flach dunkel bzw. hell, Auslauf unter Steilhängen grau.
     function draw(dc as Graphics.Dc, grid as Array, pos as Array, heading as Float?, fg as Number, limit as Number) as Void {
         var c = dc.getWidth() / 2;
         prepare(grid, limit);
@@ -97,7 +97,7 @@ module SlopeMap {
         dc.setColor(fg, Graphics.COLOR_TRANSPARENT);
         dc.drawCircle(c, c, c / 2);
         dc.setPenWidth(1);
-        label(dc, c + side * c / 2, c, (gRange / 2).format("%d") + " m", font, fg, bg);
+        label(dc, c + side * c / 2, c, "100 m", font, fg, bg);
     }
 
     function label(dc as Graphics.Dc, x as Number, y as Number, s as String, font, fg as Number, bg as Number) as Void {
@@ -158,7 +158,7 @@ module SlopeMap {
         var step = (grid[2] as Number).toFloat();
         var n = grid[3] as Number;
         var h = n / 2;
-        var sc = r.toFloat() / gRange;
+        var sc = r.toFloat() / RANGE_M;
         var grey = runoutColor();
         var cols = [0, 0xFFDD00, 0xFF8800, 0xFF0000, 0xAA00FF, grey];
         var th = heading != null ? heading as Float : 0.0;
@@ -180,7 +180,7 @@ module SlopeMap {
                 offs[bb * SUB + aa] = [(de * cth - dn * sth).toNumber(), -(de * sth + dn * cth).toNumber()];
             }
         }
-        var span = (gRange / step).toNumber() + 2;
+        var span = (RANGE_M / step).toNumber() + 2;
         var ic = h + (e / step).toNumber();
         var jc = h + (nn / step).toNumber();
         var ia = ic - span < 0 ? 0 : ic - span;

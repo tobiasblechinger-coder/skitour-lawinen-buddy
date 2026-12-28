@@ -1,5 +1,0 @@
-<properties>
-    <property id="zoomStart" type="number">200</property>
-    <property id="linesOn" type="boolean">true</property>
-    <property id="trackOn" type="boolean">true</property>
-</properties>
