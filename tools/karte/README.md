@@ -7,7 +7,9 @@ Reihenfolge, alles in einem eigenen Arbeitsordner aufrufen:
 3. `osm.py` schreibt `karte.osm`.
 4. `bauen.sh` baut mit mkgmap `aus/gmapsupp.img`.
 
-Bereiche ohne Höhendaten sind schraffiert, damit sie nicht wie flaches Gelände aussehen.
+5. Prüfen (Ordner `end` vorher anlegen): `pruefe_aufbau.py aus/gmapsupp.img end/s_`, `pruefe_objekte.py end/s_`, `pruefe_inhalt.py end/s_ <raster.npz>`. Liest jedes Objekt mit eigenem Leser und vergleicht die Neigungsflächen mit dem Laserraster.
+
+Bereiche ohne Höhendaten und die weiteste Zoomstufe (ohne Neigungsflächen) sind schraffiert, damit sie nicht wie flaches Gelände aussehen.
 Weit herausgezoomt vereinfacht mkgmap die Flächen: kleine Steilstellen können dort fehlen.
 
 Quellen: Gelände BEV (CC BY 4.0); Karte © OpenStreetMap-Mitwirkende (ODbL), bezogen über Overture Maps.

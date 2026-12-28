@@ -1,4 +1,5 @@
-grund=ja [0x4b resolution 18]
+grund=ja [0x10f08 resolution 18-19 continue]
+grund=ja [0x4b resolution 20]
 hang=wald [0x10f01 resolution 20]
 hang=30 [0x10f02 resolution 20]
 hang=35 [0x10f03 resolution 20]
