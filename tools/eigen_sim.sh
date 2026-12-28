@@ -58,8 +58,11 @@ bild quellen 5 30 "$ort;$bericht;s/const SOURCE_S = 6;/const SOURCE_S = 600;/"
 bild klein 5 30 "$ort;$klein"
 bild grob 5 45 "s/^        var on = mTick % 6 < 3;/        var on = true;/;s/if (on \&\& altOff() \&\& mBulletin != null) { return .*//" # Hinweis auf grobe Daten dauerhaft
 bild klein-server 5 45 "$klein"
-# Nachladen mit fünf Musterkacheln (tools/karte/muster), dann Ende der Tour nach 30 s: alles gelöscht, wieder grobe Werte
-muster="$(hier 47.205388 11.01);s#lawinen-buddy/kacheln/#lawinen-buddy/eigenbau/tools/karte/muster/#;s/const RADIUS = 5;/const RADIUS = 1;/"
+# Nachladen aus dem Branch kacheln, erst nur fünf Stück, dann Ende der Tour nach 30 s: alles gelöscht, wieder grobe Werte
+muster="$(hier 47.205388 11.01);s/const RADIUS = 5;/const RADIUS = 1;/"
 bild nachgeladen 5 40 "$muster"
 bild laedt 5 14 "$muster;s/if (mTick % 12 < 3 /if (true /"
 bild tour-ende 5 55 "$muster;s/^        SkimateField.compute(info);/&\n        if (mTick == 30) { onTimerReset(); }/"
+zaehl='s/^            gCount += 1;/&\n            if (gCount % 20 == 1 || gMissing <= 1) { System.println("KACHEL geladen " + gCount + ", fehlen noch " + (gMissing - 1) + " von " + gAround + ", Speicher " + System.getSystemStats().usedMemory \/ 1024 + " von " + System.getSystemStats().totalMemory \/ 1024 + " kB, s=" + System.getTimer() \/ 1000); }/'
+bild glungezer 5 260 "$(hier 47.205837 11.530132);$zaehl" # voller Umkreis, erwartet 41° Nordost
+bild wildspitze 5 45 "$(hier 46.882578 10.86404);$zaehl"  # andere Gegend: Fernes fliegt raus, erwartet 40° Süd
