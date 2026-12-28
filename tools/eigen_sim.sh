@@ -41,7 +41,12 @@ bild() {
     grep -hE '^  - .* at ' "$out/$1.log" | sed -E 's#/home/[^ ]*/##' | head -12
 }
 hier() { echo "s/ll = \\[46.87d, 11.03d\\];/ll = [$1d, $2d];/"; }
-bericht="s/^        SkimateField.compute(info);/&\n        mAltErr = 0; mAlt = 2400; mBulletin = TestCases.bulletin(0); mLevel = 3;/" # fester Testbericht
+# fester Testbericht, Stufe 3, 2410 m, mit diesen Problemen (alle Expositionen)
+probleme() {
+    local p="" t; for t in "$@"; do p="$p{ \"t\" => \"$t\", \"a\" => 255 }, "; done
+    echo "s/^        SkimateField.compute(info);/&\n        mAltErr = 0; mAlt = 2410; mAltOk = true; mBulletin = TestCases.bulletin(0); mLevel = 3; (mBulletin as Dictionary)[\"p\"] = [${p%, }];/"
+}
+bericht=$(probleme ws)
 wert() { echo "s/^        mSlopeAhead = mSlopeHere;/        mSlopeHere = $1; mAspect = $2;\n&/"; }
 klein="s/^        if (dc.getWidth() < s.screenWidth .*/        if (true) {/;/function drawSmall/,\$ s/var h = dc.getHeight();/var h = 151;/" # Drittel der Seite
 bild ohne-gps 0 25
@@ -49,11 +54,13 @@ export POS=1
 bild server 5 45 # ohne Laserdaten: Werte vom Server
 ort=$(hier 47.3515 11.0945) # über der Rauthhütte, mit Laserdaten
 bild laser 5 30 "$ort"
-bild bericht 5 30 "$ort;$bericht"
-bild gelb 5 30 "$ort;$bericht;$(wert 32 7)"
-bild orange 5 30 "$ort;$(wert 37 5)"
-bild flach 5 30 "$ort;$bericht;$(wert 3 -1)"
-bild hinweis 5 30 "$ort;$bericht;$(wert 41 4);s/^        return \"\";/        return \"Nassschnee im Bericht\";/"
+bild eins 5 30 "$ort;$bericht"
+bild zwei 5 30 "$ort;$(probleme ns we);$(wert 32 7)"
+bild drei 5 30 "$ort;$(probleme ws pw gl);$(wert 41 1)"
+bild vier 5 30 "$ort;$(probleme ns ws pw co);$(wert 37 5)"
+bild nichts 5 30 "$ort;$(probleme ws);$(wert 41 1);s/^        var out = \[\] as Array<String>;/&\n        if (true) { return out; }/"
+bild flach 5 30 "$ort;$(probleme ws pw);$(wert 3 -1)"
+bild hinweis 5 30 "$ort;$(probleme ws pw);$(wert 41 4);s/^        return mAltOk ? .*/        return \"Steilhang oberhalb\";/"
 bild quellen 5 30 "$ort;$bericht;s/const SOURCE_S = 6;/const SOURCE_S = 600;/"
 bild klein 5 30 "$ort;$klein"
 bild grob 5 45 "s/^        var on = mTick % 6 < 3;/        var on = true;/;s/if (on \&\& altOff() \&\& mBulletin != null) { return .*//" # Hinweis auf grobe Daten dauerhaft

@@ -116,25 +116,78 @@ function expositionNichtImFlachen(logger as Test.Logger) as Boolean {
     return a >= 0 && f.mAspect == -1;
 }
 
-// Exposition wird nur farbig, wenn der Bericht sie mit dieser Höhe bei einem Problem nennt.
+// Gezeigt werden alle Probleme, die der Bericht für Exposition und Höhe nennt, sonst keines.
 (:test)
-function expositionImBericht(logger as Test.Logger) as Boolean {
+function problemeHier(logger as Test.Logger) as Boolean {
     var f = new EigenField();
     f.mTreeline = 1900;
-    f.mAspect = 1;
-    f.mBulletin = null;
-    if (f.named(2400)) { return false; }
-    f.mBulletin = { "p" => [{ "t" => "ws", "a" => 3, "lb" => "2200" }, { "t" => "xx", "a" => 255 }] };
-    var s = "" + f.named(2400) + f.named(2150) + f.named(2050); // 100 m Abstand zur Grenze
-    f.mAspect = 4;
-    s += f.named(2400);                                          // Süd: nicht genannt
-    f.mAspect = -1;
-    s += f.named(2400);                                          // eben oder unbekannt
-    f.mAspect = 4;
-    f.mBulletin = { "p" => [{ "t" => "gl", "a" => 16, "ub" => "WG" }] };
-    s += "" + f.named(2050) + f.named(2150);                     // Waldgrenze: 200 m Abstand
+    f.mAltOk = true;
+    f.mAltErr = 0;
+    f.mBulletin = { "p" => [{ "t" => "ws", "a" => 3, "lb" => "2200" }, { "t" => "pw", "a" => 255, "lb" => "WG" }, { "t" => "gl", "a" => 16, "ub" => "2600" }, { "t" => "xx", "a" => 255 }] };
+    // [Exposition, Höhe, erwartet]
+    var soll = [[1, 2400, "ws pw "], [1, 2150, "ws pw "], [1, 2050, "pw "], [1, 1750, "pw "], [1, 1650, ""], [4, 2400, "pw gl "], [4, 2650, "pw gl "],
+        [4, 2750, "pw "], [6, 2400, "pw "], [4, 1500, "gl "], [-1, 2400, "ws pw gl "], [-1, 1500, "gl "]];
+    var ok = true;
+    var s = "";
+    for (var k = 0; k < soll.size(); k++) {
+        f.mAspect = soll[k][0] as Number;
+        f.mAlt = soll[k][1] as Number;
+        var t = "";
+        var p = f.problems();
+        for (var i = 0; i < p.size(); i++) { t += p[i] + " "; }
+        s += t + "| ";
+        ok = ok && t.equals(soll[k][2] as String) && f.marked() == (p.size() > 0 && f.mAspect >= 0);
+    }
     logger.debug(s);
-    return s.equals("truetruefalsefalsefalsetruefalse");
+    return ok;
+}
+
+// Höhenmesser 400 m zu tief: Probleme beider Höhen. Höhe unbekannt: alle der Exposition.
+(:test)
+function problemeBeiUnsichererHoehe(logger as Test.Logger) as Boolean {
+    var f = new EigenField();
+    f.mAspect = 0;
+    f.mAlt = 1900;
+    f.mAltOk = true;
+    f.mBulletin = { "p" => [{ "t" => "ws", "a" => 255, "lb" => "2200" }, { "t" => "we", "a" => 255, "ub" => "2000" }, { "t" => "ns", "a" => 16 }] };
+    f.mAltErr = 0;
+    var a = f.problems().size();
+    f.mAltErr = -400;
+    var b = f.problems().size();
+    f.mAltErr = 0;
+    f.mAltOk = false;
+    var c = f.problems().size();
+    logger.debug(a + " " + b + " " + c);
+    return a == 1 && b == 2 && c == 2;
+}
+
+// Ohne Problem steht da, warum; nie etwas, das nach Entwarnung klingt.
+(:test)
+function ohneProblemText(logger as Test.Logger) as Boolean {
+    var f = new EigenField();
+    f.mBulletin = null;
+    var a = f.noProblems();
+    f.mStatus = "Bericht abgelaufen";
+    var b = f.noProblems();
+    f.mBulletin = { "p" => [{ "t" => "ws", "a" => 1 }, { "t" => "xx", "a" => 255 }] };
+    var c = f.noProblems();
+    f.mBulletin = { "p" => [{ "t" => "xx", "a" => 255 }] };
+    var d = f.noProblems();
+    logger.debug(a + ", " + b + ", " + c + ", " + d);
+    return a.equals("Kein Bericht") && b.equals("Bericht abgelaufen") && c.equals("Bericht nennt hier nichts") && d.equals("Siehe Bericht");
+}
+
+// Unterste Zeile: die Höhe, aber nur eine bekannte.
+(:test)
+function hoeheUnten(logger as Test.Logger) as Boolean {
+    var f = new EigenField();
+    f.mSlopeHere = null;
+    f.mAlt = 2410;
+    f.mAltOk = true;
+    var a = f.status();
+    f.mAltOk = false;
+    logger.debug(a + " / " + f.status());
+    return a.equals("2410 m") && f.status().equals("");
 }
 
 // Farben wechseln genau an den Klassengrenzen der Garmin-Karte.
@@ -157,16 +210,6 @@ function keineHinweiseMitTon(logger as Test.Logger) as Boolean {
     f.nextAlert();
     logger.debug(a + " / " + f.status());
     return f.mFieldAlert == null && f.mQueue.size() == 0 && a.equals("Steilhang oberhalb") && f.status().equals("Nassschnee im Bericht");
-}
-
-// Ohne gültigen Bericht steht das ausgeschrieben da.
-(:test)
-function ohneBerichtSagenWir(logger as Test.Logger) as Boolean {
-    var f = new EigenField();
-    f.mBulletin = null;
-    var a = f.status();
-    f.mStatus = "Bericht abgelaufen";
-    return a.equals("Kein Bericht") && f.status().equals("Bericht abgelaufen");
 }
 
 // --- Nachgeladene Kacheln (Kacheln.mc)

@@ -7,7 +7,8 @@ import Toybox.Position;
 import Toybox.System;
 import Toybox.WatchUi;
 
-// Eigenbau: nur Neigung und Exposition an der eigenen Position, keine Karte (die zeigt Garmins Kartenseite, tools/karte/).
+// Eigenbau: Neigung und Exposition an der eigenen Position, dazu die Lawinenprobleme, die der Bericht für diese Exposition und
+// Höhe nennt. Keine Karte (die zeigt Garmins Kartenseite, tools/karte/).
 // Keine Töne, keine Vibration, keine Vollbild-Hinweise. Laden, Bericht und Stufe kommen unverändert aus SkimateField.
 class EigenField extends SkimateField {
 
@@ -25,6 +26,8 @@ class EigenField extends SkimateField {
     var mSourceTick as Number = -1000;
     var mNote as String = "";          // kurzer Hinweis
     var mNoteTick as Number = -1000;
+    var mAltOk as Boolean = false;     // Höhe ist bekannt (sonst steht in mAlt ein Startwert)
+    var mFonts as Array = [null, null];
     var mSmall as Graphics.FontType? = null; // Schrift für kleine Felder
     var mSmallSize as Number = 0;
 
@@ -61,6 +64,7 @@ class EigenField extends SkimateField {
     function compute(info as Activity.Info) as Void {
         mFix = DEBUG_POS || (info has :currentLocation && info.currentLocation != null);
         mFein = false;
+        mAltOk = info.altitude != null;
         if (info.currentLocation != null) { // Kacheln der Position hier laden: weiter unten reicht der Stapelspeicher der Uhr knapp
             var at = (info.currentLocation as Position.Location).toDegrees();
             if (Fein.here(at[0], at[1]) != null) { Fein.aspect(at[0], at[1]); } else { Kacheln.here(at[0], at[1]); }
@@ -76,6 +80,13 @@ class EigenField extends SkimateField {
             mLoading = false;
             mLoadedTick = mTick;
         }
+    }
+
+    function checkAltitude(ll as Array, haveAlt as Boolean) as Void {
+        if (!haveAlt && mDemZ != null && mGrid != null && Terrain.distance(mGrid as Array, ll[0] as Double, ll[1] as Double) <= ALT_NEAR_M) {
+            mAltOk = true; // dann gilt die Höhe des Geländes
+        }
+        SkimateField.checkAltitude(ll, haveAlt);
     }
 
     // Neigung hier aus den Laserdaten, wo es sie gibt. Nichts in Laufrichtung: Überall, wo sonst der Wert voraus steht, steht hier der an der Position.
@@ -125,24 +136,41 @@ class EigenField extends SkimateField {
         return v >= 45 ? 0xC23A33 : (v >= 40 ? 0xE2744F : (v >= 35 ? 0xEDBD86 : (v >= 30 ? 0xF1F0A6 : -1)));
     }
 
-    // Nennt der Bericht bei einem Lawinenproblem diese Exposition und Höhe? Rund um die Höhengrenze lieber ja, wie bei der Stufe.
-    // Nein heißt nur „nicht genannt“, nie „unkritisch“.
-    function named(alt as Number) as Boolean {
-        if (mBulletin == null || mAspect < 0) { return false; }
-        var ps = (mBulletin as Dictionary)["p"];
-        if (!(ps instanceof Array)) { return false; }
+    // Lawinenprobleme (ohne "xx"), die der Bericht für diese Exposition und Höhe nennt, jedes einmal. Rund um die Höhengrenze lieber
+    // ja, wie bei der Stufe; bei unglaubwürdigem Höhenmesser für beide Höhen. Ohne Exposition (flach, unbekannt) alle der Höhe, ohne
+    // Höhe alle der Exposition. Leer heißt nur „nicht genannt“, nie „unkritisch“.
+    function problems() as Array<String> {
+        var out = [] as Array<String>;
+        var ps = mBulletin == null ? null : (mBulletin as Dictionary)["p"];
+        if (!(ps instanceof Array)) { return out; }
         for (var i = 0; i < ps.size(); i++) {
             var p = ps[i] as Dictionary;
-            if ("xx".equals(p["t"]) || ((p["a"] as Number) & (1 << mAspect)) == 0) { continue; } // xx: Dienst nennt kein Problem
-            var lb = Bulletin.boundM(p["lb"], mTreeline);
-            var ub = Bulletin.boundM(p["ub"], mTreeline);
-            if ((lb == null || alt >= lb - Bulletin.near(p["lb"])) && (ub == null || alt < ub + Bulletin.near(p["ub"]))) { return true; }
+            var t = p["t"] as String;
+            if (t.equals("xx") || out.indexOf(t) >= 0 || (mAspect >= 0 && ((p["a"] as Number) & (1 << mAspect)) == 0)) { continue; }
+            if (!mAltOk || inBand(p, mAlt) || (altOff() && inBand(p, mAlt - mAltErr))) { out.add(t); }
         }
-        return false;
+        return out;
     }
 
-    function marked() as Boolean {
-        return named(mAlt) || (altOff() && named(mAlt - mAltErr));
+    function inBand(p as Dictionary, alt as Number) as Boolean {
+        var lb = Bulletin.boundM(p["lb"], mTreeline);
+        var ub = Bulletin.boundM(p["ub"], mTreeline);
+        return (lb == null || alt >= lb - Bulletin.near(p["lb"])) && (ub == null || alt < ub + Bulletin.near(p["ub"]));
+    }
+
+    // Exposition farbig: nur wenn es eine gibt und der Bericht sie mit dieser Höhe nennt.
+    function marked() as Boolean { return mAspect >= 0 && problems().size() > 0; }
+
+    // Text statt der Symbole, wenn es keine gibt.
+    function noProblems() as String {
+        if (mBulletin == null) { return mStatus.equals("Bericht abgelaufen") ? mStatus : "Kein Bericht"; }
+        var ps = (mBulletin as Dictionary)["p"];
+        if (ps instanceof Array) {
+            for (var i = 0; i < ps.size(); i++) {
+                if (!"xx".equals((ps[i] as Dictionary)["t"])) { return "Bericht nennt hier nichts"; }
+            }
+        }
+        return "Siehe Bericht"; // Dienst gibt gar keine Probleme an
     }
 
     // Warum steht da kein Wert?
@@ -158,15 +186,14 @@ class EigenField extends SkimateField {
         return mTick - mLoadedTick < 30 && Kacheln.gAround > 0 ? "Gelände geladen" : "";
     }
 
-    // Eine Zeile unter der Exposition: Neues steht FIELD_ALERT_S lang, Dauerndes im Wechsel mit dem Grundtext (je 3 s).
+    // Unterste Zeile: Neues steht FIELD_ALERT_S lang, Dauerndes im Wechsel mit der Höhe (je 3 s).
     function status() as String {
         if (mTick - mNoteTick < FIELD_ALERT_S) { return mNote; }
         var on = mTick % 6 < 3;
         if (on && altOff() && mBulletin != null) { return "Höhe prüfen"; }
         if (mTick % 12 < 3 && loading().length() > 0) { return loading(); }
         if (on && mSlopeHere != null && !mFein && !mDemo) { return "Grobe Geländedaten"; }
-        if (mBulletin == null) { return mStatus.equals("Bericht abgelaufen") ? mStatus : "Kein Bericht"; } // ein Strich allein wirkt wie „keine Gefahr“
-        return "";
+        return mAltOk ? mAlt.format("%d") + " m" : "";
     }
 
     function onUpdate(dc as Graphics.Dc) as Void {
@@ -190,13 +217,15 @@ class EigenField extends SkimateField {
             return;
         }
         screenMarker("hang");
+        if (dc has :setAntiAlias) { dc.setAntiAlias(true); }
         Draw.checkBegin();
-        Draw.gRim = 0;
         drawRing(dc);
         drawSlope(dc);
         drawAspect(dc);
-        drawStatus(dc);
-        drawSource(dc);
+        drawProblems(dc, problems());
+        if (!drawSource(dc)) {
+            Horizon.line1(dc, "hoehe", 0.86, [status()], Horizon.grey(3, Graphics.COLOR_WHITE), Horizon.font(Horizon.F_LABEL));
+        }
         if (mTick >= 5 && mTick % 3 == 2) { Draw.checkEnd("hang"); }
     }
 
@@ -213,26 +242,36 @@ class EigenField extends SkimateField {
         }
         dc.setPenWidth(1);
         dc.setColor(Graphics.COLOR_WHITE, Graphics.COLOR_TRANSPARENT);
-        Draw.text(dc, "nord", c, dc.getHeight() * 105 / 1000, Horizon.font(Horizon.F_LABEL), "N", Graphics.TEXT_JUSTIFY_CENTER);
+        Draw.text(dc, "nord", c, dc.getHeight() * 98 / 1000, Horizon.font(Horizon.F_LABEL), "N", Graphics.TEXT_JUSTIFY_CENTER);
+    }
+
+    // Zusätzliche Schriftgrößen: 0 Neigung, 1 Namen unter drei Symbolen.
+    function font(k as Number) as Graphics.FontType {
+        if (mFonts[k] == null) {
+            mFonts[k] = Graphics.getVectorFont({ :face => k == 0 ? ["BionicBold", "BionicSemiBold", "BionicSemibold", "RobotoCondensedBold"] : ["RobotoCondensedRegular", "RobotoRegular"],
+                :size => System.getDeviceSettings().screenHeight * (k == 0 ? 255 : 48) / 1000 });
+            if (mFonts[k] == null) { mFonts[k] = k == 0 ? Graphics.FONT_NUMBER_MILD : Graphics.FONT_XTINY; }
+        }
+        return mFonts[k] as Graphics.FontType;
     }
 
     // Neigung groß; ab 30° auf der Farbe, die der Hang auch auf der Karte hat.
     function drawSlope(dc as Graphics.Dc) as Void {
         var h = dc.getHeight();
         var c = dc.getWidth() / 2;
-        var y = h * 34 / 100;
+        var y = h * 275 / 1000;
         if (mSlopeHere == null) {
             dc.setColor(Horizon.grey(3, Graphics.COLOR_WHITE), Graphics.COLOR_TRANSPARENT);
             Draw.text(dc, "neigung", c, y, Horizon.font(Horizon.F_NAME), "– –", Graphics.TEXT_JUSTIFY_CENTER);
             return;
         }
         var v = mSlopeHere as Number;
-        var f = Horizon.font(Horizon.F_NUMBER);
+        var f = font(0);
         var t = v.format("%d") + "°";
         var col = slopeColor(v);
         if (col >= 0) {
-            var w = dc.getTextWidthInPixels(t, f) + h * 12 / 100;
-            var ph = h * 30 / 100;
+            var w = dc.getTextWidthInPixels(t, f) + h * 10 / 100;
+            var ph = h * 23 / 100;
             dc.setColor(col, Graphics.COLOR_TRANSPARENT);
             dc.fillRoundedRectangle(c - w / 2, y - ph / 2, w, ph, ph / 5);
         }
@@ -240,51 +279,69 @@ class EigenField extends SkimateField {
         Draw.text(dc, "neigung", c, y, f, t, Graphics.TEXT_JUSTIFY_CENTER);
     }
 
-    // Exposition ausgeschrieben. Farbig hinterlegt = im Bericht für diese Höhe genannt.
+    // Links die Gefahrenstufe, daneben die Exposition. Farbig hinterlegt = im Bericht für diese Höhe genannt.
     function drawAspect(dc as Graphics.Dc) as Void {
         var h = dc.getHeight();
-        var c = dc.getWidth() / 2;
-        var y = h * 60 / 100;
+        var y = h * 48 / 100;
         var f = Horizon.font(Horizon.F_NAME);
         var known = mAspect >= 0 && mAspect < 8;
         var t = known ? LONG[mAspect] : (mSlopeHere == null ? why() : ((mSlopeHere as Number) < FLAT_DEG ? "flach" : "–"));
+        var on = known && marked();
+        var tile = mBulletin == null ? 0 : h * 113 / 1000;
+        var gap = tile == 0 ? 0 : h * 3 / 100;
+        var w = dc.getTextWidthInPixels(t, f) + (on ? h * 6 / 100 : 0);
+        var x = (dc.getWidth() - tile - gap - w) / 2;
+        if (tile > 0) { Draw.levelTile(dc, x, y - tile / 2, tile, mLevel, f); }
+        x += tile + gap;
         dc.setColor(known ? Graphics.COLOR_WHITE : Horizon.grey(3, Graphics.COLOR_WHITE), Graphics.COLOR_TRANSPARENT);
-        if (known && marked()) {
-            var w = dc.getTextWidthInPixels(t, f) + h * 7 / 100;
+        if (on) {
             var ph = h * 13 / 100;
             dc.setColor(Draw.levelColor(mLevel), Graphics.COLOR_TRANSPARENT);
-            dc.fillRoundedRectangle(c - w / 2, y - ph / 2, w, ph, ph / 5);
+            dc.fillRoundedRectangle(x, y - ph / 2, w, ph, ph / 5);
             dc.setColor(mLevel == 5 ? Graphics.COLOR_WHITE : Graphics.COLOR_BLACK, Graphics.COLOR_TRANSPARENT);
         }
-        Draw.text(dc, "exposition", c, y, f, t, Graphics.TEXT_JUSTIFY_CENTER);
+        Draw.text(dc, "exposition", x + w / 2, y, f, t, Graphics.TEXT_JUSTIFY_CENTER);
     }
 
-    // Gefahrenstufe als Kachel, daneben bei Bedarf eine kurze Zeile.
-    function drawStatus(dc as Graphics.Dc) as Void {
+    // Höchstens drei Probleme nebeneinander; mehr im Wechsel (je 4 s), Punkte zeigen, dass es weitergeht.
+    function drawProblems(dc as Graphics.Dc, all as Array<String>) as Void {
         var h = dc.getHeight();
-        var y = h * 755 / 1000;
-        var f = Horizon.font(Horizon.F_LABEL);
-        var s = status();
-        var tile = mBulletin == null ? 0 : h * 85 / 1000;
-        var gap = tile > 0 && s.length() > 0 ? tile / 3 : 0;
-        var x = (dc.getWidth() - tile - gap - dc.getTextWidthInPixels(s, f)) / 2;
-        if (tile > 0) { Draw.levelTile(dc, x, y - tile / 2, tile, mLevel, Horizon.font(Horizon.F_WORD)); }
+        var c = dc.getWidth() / 2;
+        if (all.size() == 0) {
+            Horizon.line1(dc, "probleme", 0.68, [noProblems()], mBulletin == null ? Graphics.COLOR_WHITE : Horizon.grey(3, Graphics.COLOR_WHITE), Horizon.font(Horizon.F_LABEL));
+            return;
+        }
+        var pages = (all.size() + 2) / 3;
+        var page = mTick / 4 % pages;
+        var ps = all.slice(page * 3, page * 3 + 3 < all.size() ? page * 3 + 3 : all.size()) as Array<String>;
+        var n = ps.size();
+        var st = h * (n == 2 ? 310 : 225) / 1000;
+        var f = n == 3 ? font(1) : Horizon.font(Horizon.F_LABEL);
         dc.setColor(Graphics.COLOR_WHITE, Graphics.COLOR_TRANSPARENT);
-        Draw.text(dc, "hinweis", x + tile + gap, y, f, s, Graphics.TEXT_JUSTIFY_LEFT);
+        for (var i = 0; i < n; i++) {
+            var x = c + (2 * i - n + 1) * st / 2;
+            Symbole.draw(dc, ps[i], x, h * 64 / 100, h * 5 / 100);
+            Draw.text(dc, "problem" + i, x, h * 742 / 1000, f, Bulletin.problemName(ps[i]), Graphics.TEXT_JUSTIFY_CENTER);
+        }
+        for (var i = 0; pages > 1 && i < pages; i++) {
+            dc.setColor(i == page ? Graphics.COLOR_WHITE : Horizon.grey(1, Graphics.COLOR_WHITE), Graphics.COLOR_TRANSPARENT);
+            dc.fillCircle(c + (2 * i - pages + 1) * h * 15 / 1000, h * 797 / 1000, h * 7 / 1000);
+        }
     }
 
-    // Quellen von Bericht und Höhendaten: nur kurz, nach dem Start und wenn sich etwas ändert.
-    function drawSource(dc as Graphics.Dc) as Void {
+    // Quellen von Bericht und Höhendaten: nur kurz anstelle der Höhe, nach dem Start und wenn sich etwas ändert.
+    function drawSource(dc as Graphics.Dc) as Boolean {
         var a = mBulletin == null ? "" : (mBulletin as Dictionary)["src"] as String;
         var b = mSlopeHere == null ? "" : (mFein ? "Höhen: BEV" : "Höhen: Copernicus");
         if (!mSource.equals(a + b)) {
             mSource = a + b;
             mSourceTick = mTick;
         }
-        if (mTick - mSourceTick >= SOURCE_S) { return; }
+        if (mTick - mSourceTick >= SOURCE_S || mSource.length() == 0) { return false; }
         var f = Horizon.font(Horizon.F_LABEL);
         if (a.length() > 0) { Horizon.line1(dc, "quelle", 0.835, ["Bericht: " + a, a], Horizon.grey(3, Graphics.COLOR_WHITE), f); }
         if (b.length() > 0) { Horizon.line1(dc, "hoehen", 0.895, [b, mFein ? "BEV" : "Copernicus"], Horizon.grey(4, Graphics.COLOR_WHITE), f); }
+        return true;
     }
 
     function smallText() as String {
