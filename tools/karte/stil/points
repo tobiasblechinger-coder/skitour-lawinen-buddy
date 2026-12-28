@@ -1,3 +1,4 @@
 punkt=gipfel {name "${name} ${ele}" | "${name}"} [0x6616 resolution 21]
+punkt=stadt {name '${name}'} [0x0600 resolution 18]
 punkt=ort {name '${name}'} [0x0a00 resolution 20]
 punkt=weiler {name '${name}'} [0x0b00 resolution 23]

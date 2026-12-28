@@ -49,7 +49,7 @@ def objekte():
             else:
                 if not name:
                     continue
-                g, t = g.representative_point(), {"punkt": "ort" if cl != "hamlet" else "weiler", "name": name}
+                g, t = g.representative_point(), {"punkt": {"hamlet": "weiler", "city": "stadt", "town": "stadt"}.get(cl, "ort"), "name": name}
             G.append(g)
             T.append(t)
     f = lambda c: np.column_stack(tg.xy(c[:, 1], c[:, 0]))

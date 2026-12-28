@@ -121,7 +121,12 @@ def kachel(k):
 
     achse = lambda a0, m, st: a0 * 10 + (np.arange(m) + .5) * st
     if not loch.all():
-        sl = np.nan_to_num(horn(z, r0))
+        sl = horn(z, r0)
+        leer = np.isnan(sl)                    # am Datenrand mit dem nächsten Wert auffüllen, sonst macht die Glättung dort flacher
+        if leer.any() and not leer.all():
+            a, b = nd.distance_transform_edt(leer, return_distances=False, return_indices=True)
+            sl = sl[a, b]
+        sl = np.nan_to_num(sl)
         fein = nd.gaussian_filter(nd.zoom(nd.gaussian_filter(sl, .6), 2, order=1, grid_mode=True, mode="nearest"), 1.0)
         gen = contourpy.contour_generator(achse(c0, fein.shape[1], 5), achse(r0, fein.shape[0], 5), fein, fill_type="OuterOffset")
         for t in (30, 35, 40, 45):

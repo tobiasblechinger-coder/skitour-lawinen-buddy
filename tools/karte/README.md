@@ -13,3 +13,8 @@ Bereiche ohne Höhendaten und die weiteste Zoomstufe (ohne Neigungsflächen) sin
 Weit herausgezoomt vereinfacht mkgmap die Flächen: kleine Steilstellen können dort fehlen.
 
 Quellen: Gelände BEV (CC BY 4.0); Karte © OpenStreetMap-Mitwirkende (ODbL), bezogen über Overture Maps.
+
+## Ganz Tirol
+
+`tirol_daten.py` (Themen wie oben, dazu `theme=divisions/type=division` und `theme=divisions/type=division_area`), `tirol_gelaende.py alle`, `tirol_osm.py`, `tirol_bauen.sh fr965|fenix`, `tirol_pruefen.py aus_fr965|aus_fenix`.
+89 Kacheln auf einem gemeinsamen Raster. `fenix` nutzt nur Farben der 64er-Palette und dünnere Linien (`typ_fenix.py`).
