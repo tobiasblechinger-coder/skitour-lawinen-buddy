@@ -217,11 +217,12 @@ module Fein {
         var sn = Sicht.gSin * Sicht.gScale;
         var ux = cs * st;                             // ein Feld nach Osten
         var uy = -sn * st;
-        var up = st + 0.7 / Sicht.gScale;             // ein Feld nach Norden, hauchdünn überlappend gegen Ritzen
+        var up = st + 1.3 / Sicht.gScale;             // ein Feld nach Norden, hauchdünn überlappend gegen Ritzen
         var vx = -sn * up;
         var vy = -cs * up;
         var nc = Sicht.gNc;
         var xc = (Sicht.gEc - x0) / st;               // Bildmitte in Feldern ab dem Fensterrand
+        var over = 0.9 / (st * Sicht.gScale);
         var last = -1;
         var drawn = 0;
         for (var j = 0; j < gRuns.size(); j++) {
@@ -239,7 +240,7 @@ module Fein {
             for (var k = n - 3; k >= 0; k -= 3) {
                 var a = runs[k];
                 if (a >= max) { continue; }
-                var b = runs[k + 1] + 1.07;
+                var b = runs[k + 1] + 1 + over;
                 if (b <= min) { continue; }
                 if (a < min) { a = min; }
                 if (b > max) { b = max; }

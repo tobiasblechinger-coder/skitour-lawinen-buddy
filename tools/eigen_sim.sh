@@ -69,6 +69,7 @@ bild ohne-gps 5 25
 export POS=1
 bild gurgl-200 5 45 "$(start 200)" # ohne Laserdaten: Karte vom Server
 ort=$(hier 47.3515 11.0945) # über der Rauthhütte, mit Laserdaten
+bild expo-farbig 5 30 "$ort;$geht;$(start 200);s/(named(mAlt) ||/(true ||/;s/if (altOff() \&\& mBulletin != null) { return .*//" # Farbe erzwungen
 bild steht-200 5 30 "$ort;$(start 200)"
 bild geht-200 5 30 "$ort;$geht;$(start 200)"
 bild geht-100 5 30 "$ort;$geht;$(start 100)"

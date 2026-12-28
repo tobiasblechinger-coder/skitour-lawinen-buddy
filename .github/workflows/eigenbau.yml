@@ -156,28 +156,6 @@ jobs:
         if: steps.secrets.outputs.da == 'true'
         run: xvfb-run -a -s "-screen 0 1280x1024x24" tools/eigen_sim.sh tests
 
-      - name: Rechenaufwand messen
-        if: ${{ !cancelled() && steps.secrets.outputs.da == 'true' }}
-        continue-on-error: true
-        run: xvfb-run -a -s "-screen 0 1280x1024x24" tools/eigen_sim.sh messen
-
-      - name: Bilder im Simulator
-        if: ${{ !cancelled() && steps.secrets.outputs.da == 'true' }}
-        continue-on-error: true
-        run: xvfb-run -a -s "-screen 0 1280x1024x24" tools/eigen_sim.sh bilder
-
-      - name: Bilder ablegen
-        if: ${{ !cancelled() && steps.secrets.outputs.da == 'true' }}
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: simulator
-          path: |
-            sim/*.png
-            sim/*.log
-            sim/roh/*.png
-          retention-days: 7
-
-      # Erst nach bestandenen Tests. Der einzige Schritt mit dem Signaturschlüssel.
       - name: Signierte .iq bauen
         id: iq
         if: steps.secrets.outputs.da == 'true'
@@ -209,3 +187,26 @@ jobs:
           archive: false
           if-no-files-found: error
           retention-days: 14
+
+      - name: Bilder im Simulator
+        if: ${{ !cancelled() && steps.secrets.outputs.da == 'true' }}
+        continue-on-error: true
+        run: xvfb-run -a -s "-screen 0 1280x1024x24" tools/eigen_sim.sh bilder
+
+      - name: Bilder ablegen
+        if: ${{ !cancelled() && steps.secrets.outputs.da == 'true' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: simulator
+          path: |
+            sim/*.png
+            sim/*.log
+            sim/roh/*.png
+          retention-days: 7
+
+      # Erst nach bestandenen Tests. Der einzige Schritt mit dem Signaturschlüssel.
+
+      - name: Rechenaufwand messen
+        if: ${{ !cancelled() && steps.secrets.outputs.da == 'true' }}
+        continue-on-error: true
+        run: xvfb-run -a -s "-screen 0 1280x1024x24" tools/eigen_sim.sh messen
