@@ -1,0 +1,8 @@
+hoehe=100 {name '${ele}'} [0x10e01 resolution 22]
+hoehe=20 [0x10e02 resolution 24]
+weg=strasse {name '${name}'} [0x10e03 resolution 20]
+weg=fahrweg [0x10e04 resolution 23]
+weg=pfad [0x10e05 resolution 24]
+weg=rodel {name '${name}'} [0x10e06 resolution 22]
+weg=skitour {name '${name}'} [0x10e07 resolution 20]
+weg=bach [0x10e08 resolution 22]

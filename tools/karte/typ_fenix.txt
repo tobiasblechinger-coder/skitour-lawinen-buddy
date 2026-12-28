@@ -1,0 +1,174 @@
+[_id]
+ProductCode=1
+FID=7433
+CodePage=1252
+[end]
+
+[_drawOrder]
+Type=0x4b,1
+Type=0x10f01,2
+Type=0x10f07,3
+Type=0x10f06,3
+Type=0x10f02,4
+Type=0x10f03,5
+Type=0x10f04,6
+Type=0x10f05,7
+Type=0x10f08,8
+[end]
+
+[_polygon]
+Type=0x4b
+Xpm="0 0 1 1"
+"1 c #FFFFFF"
+[end]
+
+[_polygon]
+Type=0x10f01
+Xpm="0 0 1 1"
+"1 c #AAFFAA"
+[end]
+
+[_polygon]
+Type=0x10f07
+Xpm="0 0 1 1"
+"1 c #AAAAAA"
+[end]
+
+[_polygon]
+Type=0x10f06
+Xpm="0 0 1 1"
+"1 c #55AAFF"
+[end]
+
+[_polygon]
+Type=0x10f02
+Xpm="0 0 1 1"
+"1 c #FFFF55"
+[end]
+
+[_polygon]
+Type=0x10f03
+Xpm="0 0 1 1"
+"1 c #FFAA00"
+[end]
+
+[_polygon]
+Type=0x10f04
+Xpm="0 0 1 1"
+"1 c #FF0000"
+[end]
+
+[_polygon]
+Type=0x10f05
+Xpm="0 0 1 1"
+"1 c #AA0000"
+[end]
+
+[_line]
+Type=0x10e01
+LineWidth=1
+BorderWidth=0
+Xpm="0 0 1 0"
+"1 c #555555"
+[end]
+
+[_line]
+Type=0x10e02
+LineWidth=1
+BorderWidth=0
+Xpm="0 0 1 0"
+"1 c #AAAAAA"
+[end]
+
+[_line]
+Type=0x10e03
+LineWidth=2
+BorderWidth=0
+Xpm="0 0 1 0"
+"1 c #555555"
+[end]
+
+[_line]
+Type=0x10e04
+LineWidth=1
+BorderWidth=0
+Xpm="0 0 1 0"
+"1 c #555555"
+[end]
+
+[_line]
+Type=0x10e05
+UseOrientation=Y
+Xpm="32 1 2 1"
+"X c #555555"
+". c none"
+"XXXX....XXXX....XXXX....XXXX...."
+[end]
+
+[_line]
+Type=0x10e06
+UseOrientation=Y
+Xpm="32 2 2 1"
+"X c #AA00FF"
+". c none"
+"XXXXXXXXXX......XXXXXXXXXX......"
+"XXXXXXXXXX......XXXXXXXXXX......"
+[end]
+
+[_line]
+Type=0x10e07
+UseOrientation=Y
+Xpm="32 3 2 1"
+"X c #0000AA"
+". c none"
+"XXXXXXXXXXX.....XXXXXXXXXXX....."
+"XXXXXXXXXXX.....XXXXXXXXXXX....."
+"XXXXXXXXXXX.....XXXXXXXXXXX....."
+[end]
+
+[_line]
+Type=0x10e08
+LineWidth=1
+BorderWidth=0
+Xpm="0 0 1 0"
+"1 c #55AAFF"
+[end]
+
+[_polygon]
+Type=0x10f08
+Xpm="32 32 2 1"
+"X c #555555"
+". c #AAAAAA"
+"XXX.............XXX............."
+"XX.............XXX.............X"
+"X.............XXX.............XX"
+".............XXX.............XXX"
+"............XXX.............XXX."
+"...........XXX.............XXX.."
+"..........XXX.............XXX..."
+".........XXX.............XXX...."
+"........XXX.............XXX....."
+".......XXX.............XXX......"
+"......XXX.............XXX......."
+".....XXX.............XXX........"
+"....XXX.............XXX........."
+"...XXX.............XXX.........."
+"..XXX.............XXX..........."
+".XXX.............XXX............"
+"XXX.............XXX............."
+"XX.............XXX.............X"
+"X.............XXX.............XX"
+".............XXX.............XXX"
+"............XXX.............XXX."
+"...........XXX.............XXX.."
+"..........XXX.............XXX..."
+".........XXX.............XXX...."
+"........XXX.............XXX....."
+".......XXX.............XXX......"
+"......XXX.............XXX......."
+".....XXX.............XXX........"
+"....XXX.............XXX........."
+"...XXX.............XXX.........."
+"..XXX.............XXX..........."
+".XXX.............XXX............"
+[end]
