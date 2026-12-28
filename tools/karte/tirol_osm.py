@@ -140,7 +140,7 @@ if __name__ == "__main__":
     BAUM = STRtree(GEO)
     print(len(TAG), "Objekte", flush=True)
     K = sys.argv[2:] or tg.liste()
-    with get_context("fork").Pool(int(sys.argv[1]) if len(sys.argv) > 1 else 4) as p:
+    with get_context("fork").Pool(int(sys.argv[1]) if len(sys.argv) > 1 else 2) as p:   # je Prozess bis 4 GB
         for t in p.imap_unordered(schreibe, K):
             print(t, flush=True)
     print("FERTIG", flush=True)
