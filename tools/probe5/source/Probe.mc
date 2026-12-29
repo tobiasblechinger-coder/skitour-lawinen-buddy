@@ -31,22 +31,25 @@ class Dienst extends System.ServiceDelegate {
         hole();
     }
     function hole() as Void {
-        Communications.makeWebRequest("https://raw.githubusercontent.com/tobiasblechinger-coder/skitour-lawinen-buddy/kacheln/134/" + (100 + mN) + ".txt", null,
+        if (mN == 0) { // Lawinenbericht einer Region
+            Communications.makeWebRequest("https://ski-api.pumpfoilytics.com/bulletin", { "lat" => "47.206", "lon" => "11.530", "pub" => "1" },
+                { :method => Communications.HTTP_REQUEST_METHOD_GET, :responseType => Communications.HTTP_RESPONSE_CONTENT_TYPE_JSON }, method(:da));
+            return;
+        }
+        Communications.makeWebRequest("https://raw.githubusercontent.com/tobiasblechinger-coder/skitour-lawinen-buddy/eigenbau/tools/probe5/daten/" + 2 * mN + ".txt", null,
             { :method => Communications.HTTP_REQUEST_METHOD_GET, :responseType => Communications.HTTP_RESPONSE_CONTENT_TYPE_TEXT_PLAIN }, method(:da));
     }
     function da(code as Number, data as Dictionary or String or Null) as Void {
-        var dt = System.getTimer() - mT;
-        if (code != 200) { ende("code " + code); return; }
-        try {
-            Application.Storage.setValue("t" + mN, data);
-            mArt = "Storage im Dienst geht";
-        } catch (e) {
-            ende("Storage im Dienst: " + e.getErrorMessage());
-            return;
+        var g = data instanceof String ? data.length() : -1;
+        System.println("PROBE Dienst Abruf " + mN + " code=" + code + " Zeichen " + g + " Speicher " + System.getSystemStats().usedMemory + (mN == 0 ? " " + data : ""));
+        if (code == 200) {
+            try {
+                Application.Storage.setValue("t" + mN, data);
+                mArt = "Storage im Dienst geht";
+            } catch (e) { mArt = "Storage im Dienst: " + e.getErrorMessage(); }
         }
         mN += 1;
-        System.println("PROBE Dienst " + mN + " nach " + dt + " ms, Speicher " + System.getSystemStats().usedMemory);
-        if (dt > 24000 || mN >= 40) { ende(mArt); } else { hole(); }
+        if (mN > 4) { ende(mArt); } else { hole(); }
     }
     function ende(s as String) as Void { Background.exit(s + ", geladen " + mN + " in " + (System.getTimer() - mT) + " ms"); }
 }
@@ -77,23 +80,10 @@ class Probe extends WatchUi.DataField {
             var n = 0;
             while (n < 60 && Application.Storage.getValue("t" + n) != null) { n += 1; }
             System.println("PROBE aus dem Dienst gespeichert " + n);
+            var d = Application.Storage.getValue("t0");
+            System.println("PROBE Bericht im Feld " + (d instanceof Dictionary ? d["name"] + " " + d["lo"] + "/" + d["hi"] + " " + d["p"] : d));
             Application.Storage.clearValues();
-            var b = "ABCDEFGHIJ";
-            while (b.length() < 10000) { b += b; }
-            mBlock = b.substring(0, 10000);
-        } else if (mTick > 50 && !mFull) {
-            for (var k = 0; k < 10 && !mFull; k++) {
-                try {
-                    Application.Storage.setValue("s" + mN, mBlock);
-                    mN += 1;
-                } catch (e) {
-                    mFull = true;
-                    System.println("PROBE Speicher voll nach " + mN + " x 10 kB: " + e.getErrorMessage());
-                }
-            }
-            if (mN % 100 == 0) { System.println("PROBE bisher " + mN * 10 + " kB"); }
-            if (mN >= 1100) { mFull = true; }
-            if (mFull) { Application.Storage.clearValues(); System.println("PROBE FERTIG"); }
+            System.println("PROBE FERTIG");
         }
     }
 
