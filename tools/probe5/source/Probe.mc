@@ -34,7 +34,7 @@ class Dienst extends System.ServiceDelegate {
         Communications.makeWebRequest("https://raw.githubusercontent.com/tobiasblechinger-coder/skitour-lawinen-buddy/kacheln/134/" + (100 + mN) + ".txt", null,
             { :method => Communications.HTTP_REQUEST_METHOD_GET, :responseType => Communications.HTTP_RESPONSE_CONTENT_TYPE_TEXT_PLAIN }, method(:da));
     }
-    function da(code, data) as Void {
+    function da(code as Number, data as Dictionary or String or Null) as Void {
         var dt = System.getTimer() - mT;
         if (code != 200) { ende("code " + code); return; }
         try {

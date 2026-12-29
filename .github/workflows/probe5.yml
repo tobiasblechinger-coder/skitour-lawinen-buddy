@@ -73,7 +73,7 @@ jobs:
           grep -rhoiE '"(app[a-z]*(capacity|size)|connectIQVersion|max[a-z]*size)": *[^,}]*' "$HOME/.Garmin/ConnectIQ/Devices/fenix5plus/"*.json | sort -u | head -20
           for n in 40 600 1000; do
             python3 tools/probe5/paket.py $n
-            "$SDK_BIN/monkeyc" -f tools/probe5/probe.jungle -d fenix5plus -o bin/p$n.prg -y "$key" 2>&1 | tail -3
+            "$SDK_BIN/monkeyc" -f tools/probe5/probe.jungle -d fenix5plus -o bin/p$n.prg -y "$key" -l 0 2>&1 | tail -3
             ls -l bin/p$n.prg || continue
             xvfb-run -a bash -c "simulator >/dev/null 2>&1 & sleep 6; timeout $([ $n = 40 ] && echo 170 || echo 14) monkeydo bin/p$n.prg fenix5plus 2>&1 | sed '/FERTIG/q'" || true
             pkill simulator || true; sleep 2
